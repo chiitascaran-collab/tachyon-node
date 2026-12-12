@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-2.0-only
+# Copyright (C) 2026 Mythical Legends Publishing, LLC
 # =============================================================================
 #  Tachyon Node: create, partition, format and mount the LFS disk
 #  Guidebook Phase 1.4 (disk), 1.5 (filesystems) and 1.7 (mount)

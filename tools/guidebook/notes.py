@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# Copyright (C) 2026 Mythical Legends Publishing, LLC
 # Per-section content for auto-generated package sections.
 # Keys are LFS book section ids. All prose is original to this guide.
 # Fields:
