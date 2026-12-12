@@ -25,7 +25,7 @@ A small, fully working Linux system that you compiled yourself from source code.
 | CPU | 64-bit x86 (x86_64) with virtualization turned on (WSL2 needs it) | 4 or more cores |
 | RAM | 8 GB | This PC: **32 GB**, shared with the IPRPS build through WSL (Phase 0.4) |
 | Windows | Windows 10 (22H2) or Windows 11, with WSL2 | Windows 11 with the current WSL (`wsl --update`) |
-| External SSD (`H:`) | 100 GB free, formatted NTFS. It holds openSUSE, the 40 GB Tachyon Node disk image and its backups. Separate from the IPRPS SSD (`G:`) | USB 3 SSD, 256 GB or more |
+| External SSD (`H:`) | 100 GB free, formatted NTFS. It holds openSUSE, the 40 GB Tachyon Node disk image and its backups. Separate from the IPRPS SSD (`G:`) | USB 3 SSD, 256 GB or more. This build: a 500 GB SSD |
 | USB drive for the first real boot | 64 GB (it will be erased) | USB 3 flash drive or a second USB SSD, 128 GB or more |
 | Host OS | openSUSE Leap 16.1 in WSL2, fully updated | Same |
 | Internet | Needed to download about 630 MB of source code | Same |
@@ -166,7 +166,18 @@ wsl -l -v
 
 Windows remembers the letter for this SSD, so it comes back as `H:` each time you plug it in.
 
-**2. Move openSUSE onto the SSD.** In **PowerShell**:
+**2. Check where openSUSE lives now.** In **PowerShell**, this lists every WSL distribution and the folder that holds its virtual disk:
+
+```powershell
+Get-ChildItem HKCU:\Software\Microsoft\Windows\CurrentVersion\Lxss | ForEach-Object { Get-ItemProperty $_.PSPath } | Select-Object DistributionName, BasePath
+```
+
+- If openSUSE's `BasePath` already starts with `H:\WSL\` (sometimes shown as `\\?\H:\WSL\`), it's on the SSD: skip step 3.
+- If it points anywhere else (drive C:, or a card or drive you used before), move it in step 3. If that old drive is no longer plugged in, plug it back in first: WSL can't move a distribution whose disk it can't reach.
+
+Debian (the IPRPS build) should show a `G:\` path. Leave it alone.
+
+**3. Move openSUSE onto the SSD.** In **PowerShell**:
 
 ```powershell
 mkdir H:\WSL
@@ -446,7 +457,7 @@ Instead of a partition on a real disk, Tachyon Node gets a **40 GB disk-image fi
 
 > **Side note:** Keeping *both* partitions 1 and 2 costs almost nothing and lets the disk boot on either UEFI or BIOS machines. That's handy if you plan to hand this disk image to other people.
 
-> **Side note:** Make the image **smaller than your USB drive**: 40 GB fits a 64 GB drive. After Tachyon Node boots, Appendix E shows how to grow it to fill the whole drive.
+> **Side note:** The image size is set by the **USB drive** you'll boot from, not by the SSD: the image is written to that drive in Phase 10, so it must be smaller than it. 40 GB fits a 64 GB drive and is plenty for LFS. If your USB drive is 128 GB or larger, `--image-size 100GiB` gives Part 2 (BLFS, with a desktop) more room from the start. Either way, Appendix E shows how to grow the system to fill the USB drive after it boots.
 
 **Option A — the Tachyon Node disk script (recommended).** `partition-lfs-disk.sh` (in the project's `tachyon-node/scripts` folder) does Phases 1.4, 1.5 and 1.7 in one go: it creates the image, attaches it, creates the layout above, formats the partitions, mounts the root partition on `/mnt/lfs` and saves the partition IDs to `/root/tachyon-disk-ids.txt`. It shows the plan first and does nothing until you type the image's path back to confirm. It refuses to work on a Windows drive, on WSL's own virtual disks, and on loop devices attached from another distribution, such as the IPRPS image.
 
