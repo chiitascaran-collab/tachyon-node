@@ -296,9 +296,10 @@ Check that the main build tools are now installed. Every name must print a path:
 
 ```bash
 which gcc g++ make ld bison m4 patch tar gzip texi2any
+which mkfs.ext4 mkfs.fat sfdisk losetup
 ```
 
-If one is missing, install its package by itself (for example `zypper install gcc-c++` for `g++`, `binutils` for `ld`, `texinfo` for `texi2any`), and check again.
+If one is missing, install its package by itself (for example `zypper install gcc-c++` for `g++`, `binutils` for `ld`, `texinfo` for `texi2any`), and check again. The second line checks the disk tools that Phase 1.4 needs: if `mkfs.ext4` or `mkfs.fat` is missing, run `zypper install e2fsprogs dosfstools` (the WSL image of openSUSE doesn't include them).
 
 > **Side note:** The WSL image of openSUSE is smaller than a desktop install, so `zypper` installs more here than you might expect. `util-linux` provides `sfdisk` and `losetup` for the disk image, `dosfstools` formats its EFI System Partition, and `tmux` is optional but strongly recommended on a build that runs for days.
 
@@ -377,6 +378,15 @@ Copy the script from Windows into openSUSE. If you saved it as `H:\TachyonNode\p
 ```bash
 cp -v /mnt/h/TachyonNode/partition-lfs-disk.sh /root/
 ```
+
+> **Warning:** **Starting over with a new image?** The script never overwrites an existing image. If you made one before (for example an earlier 40 GB `tachyon-node.img`), unmount it, detach it and delete it first. These commands erase that image and everything in it:
+> ```bash
+> umount -v /mnt/lfs 2>/dev/null
+> losetup -j /root/tachyon-node.img     # lists the loop device(s) still using the image
+> losetup -d /dev/loopX                  # once for each loop device listed
+> rm -v /root/tachyon-node.img
+> ```
+> Don't detach a loop device that `losetup -j` didn't list for this file: it may belong to the IPRPS build.
 
 Look at the plan without changing anything, then run it for real:
 
