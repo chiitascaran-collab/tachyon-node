@@ -29,7 +29,7 @@
 #    --image FILE       Create FILE as a new disk image and use it (WSL).
 #                       FILE must not exist yet, and must live inside Linux,
 #                       not under a Windows drive such as /mnt/c or /mnt/h.
-#    --image-size SIZE  Size of the new image. Default: 40GiB
+#    --image-size SIZE  Size of the new image. Default: 80GiB
 #    --root-size SIZE   LFS root partition size, e.g. 30GiB, or "rest" to fill
 #                       the space left after the other three.
 #                       Default: "rest" with --image, 30GiB on a real disk
@@ -46,7 +46,7 @@ set -euo pipefail
 ROOT_SIZE=""
 SWAP_SIZE="4GiB"
 IMAGE=""
-IMAGE_SIZE="40GiB"
+IMAGE_SIZE="80GiB"
 LFS_DIR="${LFS:-/mnt/lfs}"
 IDS_FILE="/root/tachyon-disk-ids.txt"
 DO_MOUNT=1
@@ -158,7 +158,7 @@ if [ -n "$IMAGE" ]; then
        Keep the image inside Linux, for example /root/tachyon-node.img.
        (In WSL, Linux itself already lives on the SSD once you've moved the distro there.)" ;;
     esac
-    IMAGE_MIB="$(to_mib "$IMAGE_SIZE")" || die "Bad --image-size '$IMAGE_SIZE' (use e.g. 40GiB)."
+    IMAGE_MIB="$(to_mib "$IMAGE_SIZE")" || die "Bad --image-size '$IMAGE_SIZE' (use e.g. 80GiB)."
     avail_mib=$(( $(df -Pk "$imgdir" | awk 'NR==2{print $4}') / 1024 ))
     DISK_MIB="$IMAGE_MIB"
     DISK_LABEL="$IMAGE (new ${IMAGE_SIZE} image file, attached as a loop device)"

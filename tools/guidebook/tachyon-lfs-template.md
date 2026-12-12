@@ -25,8 +25,8 @@ A small, fully working Linux system that you compiled yourself from source code.
 | CPU | 64-bit x86 (x86_64) with virtualization turned on (WSL2 needs it) | 4 or more cores |
 | RAM | 8 GB | This PC: **32 GB**, shared with the IPRPS build through WSL (Phase 0.4) |
 | Windows | Windows 10 (22H2) or Windows 11, with WSL2 | Windows 11 with the current WSL (`wsl --update`) |
-| External SSD (`H:`) | 100 GB free, formatted NTFS. It holds openSUSE, the 40 GB Tachyon Node disk image and its backups. Separate from the IPRPS SSD (`G:`) | USB 3 SSD, 256 GB or more. This build: a 500 GB SSD |
-| USB drive for the first real boot | 64 GB (it will be erased) | USB 3 flash drive or a second USB SSD, 128 GB or more |
+| External SSD (`H:`) | 100 GB free, formatted NTFS. It holds openSUSE, the 80 GB Tachyon Node disk image and its backups. Separate from the IPRPS SSD (`G:`) | USB 3 SSD, 256 GB or more. This build: a 500 GB SSD |
+| USB drive for the first real boot | 128 GB, because the 80 GB image must fit (the drive will be erased) | USB 3 flash drive or a second USB SSD, 128 GB or more |
 | Host OS | openSUSE Leap 16.1 in WSL2, fully updated | Same |
 | Internet | Needed to download about 630 MB of source code | Same |
 | Time | Several evenings | Plan on 1–3 days of total build time, depending on hardware and how many test suites you run |
@@ -345,7 +345,7 @@ You don't have to build LFS in one sitting, but some setup has to be **redone ev
 
 ### 1.4 Create the Tachyon Node disk image
 
-Instead of a partition on a real disk, Tachyon Node gets a **40 GB disk-image file**, `/root/tachyon-node.img`, with its own partition table. Linux attaches it as a **loop device** (`/dev/loopX`, see below), which behaves exactly like a whole disk, and at the end of the build you write the image to a USB drive. The file only uses real space on the SSD as it fills up.
+Instead of a partition on a real disk, Tachyon Node gets an **80 GB disk-image file**, `/root/tachyon-node.img`, with its own partition table. Linux attaches it as a **loop device** (`/dev/loopX`, see below), which behaves exactly like a whole disk, and at the end of the build you write the image to a USB drive. The file only uses real space on the SSD as it fills up.
 
 **Recommended layout** (GPT partition table):
 
@@ -353,12 +353,12 @@ Instead of a partition on a real disk, Tachyon Node gets a **40 GB disk-image fi
 |---|---|---|---|---|
 | 1 | 512 MiB | EFI System | The EFI System Partition (ESP), formatted FAT32 | UEFI boot |
 | 2 | 1 MiB | BIOS boot | Space for GRUB, *not formatted* | BIOS boot on GPT |
-| 3 | the rest (about 35.5 GiB) | Linux filesystem | The LFS root (`/`), formatted ext4 | Always |
+| 3 | the rest (about 75.5 GiB) | Linux filesystem | The LFS root (`/`), formatted ext4 | Always |
 | 4 | 4 GiB | Linux swap | Swap for Tachyon Node once it boots | Recommended |
 
 > **Side note:** Keeping *both* partitions 1 and 2 costs almost nothing and lets the disk boot on either UEFI or BIOS machines. That's handy if you plan to hand this disk image to other people.
 
-> **Side note:** The image size is set by the **USB drive** you'll boot from, not by the SSD: the image is written to that drive in Phase 10, so it must be smaller than it. 40 GB fits a 64 GB drive and is plenty for LFS. If your USB drive is 128 GB or larger, `--image-size 100GiB` gives Part 2 (BLFS, with a desktop) more room from the start. Either way, Appendix E shows how to grow the system to fill the USB drive after it boots.
+> **Side note:** The image size is set by the **USB drive** you'll boot from, not by the SSD: the image is written to that drive in Phase 10, so it must be smaller than it. This guide uses **80 GB**: plenty for LFS, with room for Part 2 (BLFS, with a desktop), and it fits a USB drive of 128 GB or more. Don't use a 64 GB drive. For a 64 GB drive, make the image with `--image-size 40GiB` instead. Either way, Appendix E shows how to grow the system to fill the USB drive after it boots.
 
 **Option A — the Tachyon Node disk script (recommended).** `partition-lfs-disk.sh` (in the project's `tachyon-node/scripts` folder) does Phases 1.4, 1.5 and 1.7 in one go: it creates the image, attaches it, creates the layout above, formats the partitions, mounts the root partition on `/mnt/lfs` and saves the partition IDs to `/root/tachyon-disk-ids.txt`. It shows the plan first and does nothing until you type the image's path back to confirm. It refuses to work on a Windows drive, on WSL's own virtual disks, and on loop devices attached from another distribution, such as the IPRPS image.
 
@@ -377,12 +377,12 @@ bash /root/partition-lfs-disk.sh --image /root/tachyon-node.img
 
 At the end it prints your partition names and IDs. **Note the loop device it used**, for example `/dev/loop1`: this guide writes it as `/dev/loopX`, and its partitions as `loopXp1` to `loopXp4`. It doesn't turn the swap partition on: inside WSL, WSL's own swap is used, and the partition is for Tachyon Node once it boots. Then continue with **1.6**; steps 1.5 and 1.7 are already done (but read them, so you know what happened).
 
-> **Side note:** `bash /root/partition-lfs-disk.sh --help` lists the options. `--image-size 60GiB` makes a bigger image, for a USB drive of 128 GB or more.
+> **Side note:** `bash /root/partition-lfs-disk.sh --help` lists the options. `--image-size` changes the image size (80GiB by default).
 
 **Option B — by hand.** These are the same steps the script runs. Create the image and attach it. `-P` makes Linux see its partitions:
 
 ```bash
-truncate -s 40G /root/tachyon-node.img
+truncate -s 80G /root/tachyon-node.img
 losetup -fP --show /root/tachyon-node.img
 ```
 
@@ -393,7 +393,7 @@ sfdisk /dev/loopX << "EOF"
 label: gpt
 size=512MiB, type=U, name="EFI"
 size=1MiB,   type=21686148-6449-6E6F-744E-656564454649, name="BIOS boot"
-size=36348MiB, type=L, name="lfs"
+size=77308MiB, type=L, name="lfs"
 size=4GiB,   type=S, name="swap"
 EOF
 lsblk /dev/loopX
@@ -1358,7 +1358,7 @@ To test the **BIOS** path, run the same `qemu-system-x86_64` command without the
 
 ### 10.5 Write the image to a USB drive (Windows)
 
-**1. Copy the image to Windows.** Rufus and Etcher can't open files inside WSL, so copy it to the SSD's Windows side. The copy takes the full 40 GB on `H:`:
+**1. Copy the image to Windows.** Rufus and Etcher can't open files inside WSL, so copy it to the SSD's Windows side. The copy takes the full 80 GB on `H:`:
 
 ```bash
 mkdir -p /mnt/h/TachyonNode
@@ -1663,7 +1663,7 @@ chroot "$LFS" /usr/bin/env -i   \
 | Key versions | Linux 7.1.8, GCC 16.2.0, Glibc 2.44, Binutils 2.47, Systemd 261.2, GRUB 2.14 |
 | Distribution | Tachyon Node (`ID=tachyon-node`, hostname `tachyon`) |
 | Host | openSUSE Leap 16.1 in WSL2, on the external SSD (`H:\WSL\openSUSE-Leap-16.1`); same 32 GB PC as the IPRPS build (Debian on `G:`) |
-| Tachyon Node disk | `/root/tachyon-node.img` (40 GB), attached as `/dev/loopX` (check with `losetup -j`); IDs in `/root/tachyon-disk-ids.txt` |
+| Tachyon Node disk | `/root/tachyon-node.img` (80 GB), attached as `/dev/loopX` (check with `losetup -j`); IDs in `/root/tachyon-disk-ids.txt` |
 | Disk script | `partition-lfs-disk.sh --image /root/tachyon-node.img` |
 | Parallel jobs | `-j$(nproc)` alone; half the cores while the IPRPS build runs (`MAKEFLAGS`, `TESTSUITEFLAGS`, `NINJAJOBS`) |
 | Test VM | QEMU in openSUSE, VNC `localhost:5901` |
@@ -1692,7 +1692,7 @@ If an LFS `cat > /etc/fstab` command was run in an openSUSE window instead of th
 
 ## Appendix E — Growing Tachyon Node to Fill the USB Drive
 
-The image was 40 GB, so on a larger USB drive the rest of the space is unused. You can grow the LFS root partition **from Tachyon Node itself**, after it has booted from the USB drive. Do this only after Tachyon Node boots and works.
+The image is 80 GB, so on a larger USB drive the rest of the space is unused. You can grow the LFS root partition **from Tachyon Node itself**, after it has booted from the USB drive. Do this only after Tachyon Node boots and works.
 
 > **Warning:** Partition changes can destroy data if mistyped. Keep your backup image (`/root/tachyon-node-v1.img` in WSL), and double-check every disk name.
 
@@ -1705,7 +1705,7 @@ The image was 40 GB, so on a larger USB drive the rest of the space is unused. Y
    ```bash
    sfdisk --relocate gpt-bak-std /dev/sdX
    ```
-3. Remove the swap partition (it's in the way), grow partition 3, and recreate swap at the end. Replace `<size>` with the drive size in GiB minus about 5 (4 GiB for swap plus a little room), for example `114GiB` on a 128 GB drive:
+3. Remove the swap partition (it's in the way), grow partition 3, and recreate swap at the end. Replace `<size>` with the drive size in GiB minus about 5 (4 GiB for swap plus a little room), for example `114GiB` on a 128 GB drive, or `225GiB` on a 256 GB drive:
    ```bash
    swapoff -a
    sfdisk --delete /dev/sdX 4
