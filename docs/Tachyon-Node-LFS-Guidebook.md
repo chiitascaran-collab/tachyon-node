@@ -290,6 +290,16 @@ zypper install gcc gcc-c++ make bison flex gawk m4 texinfo perl python3 \
                coreutils binutils e2fsprogs dosfstools util-linux tmux
 ```
 
+> **Warning:** If any one name in a `zypper install` command can't be found, zypper prints "No provider of '...' found" and **installs nothing at all** from that command. Read the end of its output. If you see that message, run the command again without that name, and check the rest with the command below.
+
+Check that the main build tools are now installed. Every name must print a path:
+
+```bash
+which gcc g++ make ld bison m4 patch tar gzip texi2any
+```
+
+If one is missing, install its package by itself (for example `zypper install gcc-c++` for `g++`, `binutils` for `ld`, `texinfo` for `texi2any`), and check again.
+
 > **Side note:** The WSL image of openSUSE is smaller than a desktop install, so `zypper` installs more here than you might expect. `util-linux` provides `sfdisk` and `losetup` for the disk image, `dosfstools` formats its EFI System Partition, and `tmux` is optional but strongly recommended on a build that runs for days.
 
 > **Pro tip:** Run long builds inside `tmux` (`tmux new -s tachyon`). If your terminal window closes, the build keeps running. Reattach with `tmux attach -t tachyon`.
