@@ -11,8 +11,8 @@
 | | |
 |---|---|
 | Base | LFS 13.1-systemd, built from source (not a SUSE derivative: no `ID_LIKE=suse`) |
-| Build host | openSUSE Leap 16.1 in WSL2, moved to the external SSD on drive **H:** (IPRPS OS builds on **G:**) |
-| Build disk | a 40 GB image, `/root/tachyon-node.img`, inside openSUSE: GPT with a 512 MiB ESP, 1 MiB BIOS boot, ext4 root, 4 GiB swap |
+| Build host | openSUSE Leap 16.1 in WSL2, moved to the external 500 GB SSD on drive **H:** (IPRPS OS builds on **G:**) |
+| Build disk | a 80 GB image, `/root/tachyon-node.img`, inside openSUSE: GPT with a 512 MiB ESP, 1 MiB BIOS boot, ext4 root, 4 GiB swap |
 | Boots on | UEFI and legacy BIOS, 64-bit Intel and AMD |
 | Identity | `NAME="Tachyon Node"`, `ID=tachyon-node`, hostname `tachyon`, version 0.1 |
 | Testing | QEMU inside openSUSE (VNC on `localhost:5901`; IPRPS uses 5900), then a USB stick written with Rufus in DD mode |
