@@ -119,7 +119,7 @@ Both builds run on this PC, in separate WSL distributions on separate SSDs. Most
 | SSD and its folder | `G:\WSL\Debian` | `H:\WSL\openSUSE-Leap-16.1` |
 | Seen from Linux | `/mnt/g` (only from Debian) | `/mnt/h` (only from openSUSE) |
 | Disk image | `/root/iprps-system.img` in Debian | `/root/tachyon-node.img` in openSUSE |
-| Test VM screen (VNC) | `localhost:5900` | `localhost:5901` (Phase 10.4) |
+| Test VM screen (VNC) | `localhost:5900` | `<WSL address>:5901`, address from `hostname -I` (Phase 10.4) |
 
 **Separate:** each distribution has its own files, its own `/root`, its own `/mnt/lfs` and its own chroot. Building Tachyon Node in openSUSE can't touch the IPRPS files in Debian, and the other way round.
 
@@ -7501,7 +7501,17 @@ make defconfig
 make kvm_guest.config
 ```
 
-3. Open the menu editor and check the required settings listed below:
+3. **Switch on the screen drivers.** Without them the kernel boots fine but prints nothing on the screen: the VM's VNC window (or a real monitor) stays frozen on GRUB's `Booting 'Tachyon Node ...'` line, while the system quietly reaches `login:` in the background. These options are already in the book's required list below, but they're easy to miss in `menuconfig`, so set them directly:
+
+```bash
+scripts/config -e DRM -e DRM_SIMPLEDRM -e DRM_FBDEV_EMULATION \
+               -e FB -e FB_EFI -e SYSFB_SIMPLEFB -e FRAMEBUFFER_CONSOLE
+make olddefconfig
+```
+
+> **Side note:** UEFI firmware hands the kernel a ready-made framebuffer (a plain block of screen memory). `SYSFB_SIMPLEFB` publishes it as a "simple framebuffer", `DRM_SIMPLEDRM` (or the older `FB_EFI`) drives it, and `FRAMEBUFFER_CONSOLE` draws the text console on it. `scripts/config` only edits `.config`; `make olddefconfig` then fills in anything those options depend on.
+
+4. Open the menu editor and check the required settings listed below:
 
 ```bash
 make menuconfig
@@ -7639,10 +7649,11 @@ Device Drivers --->
 When you exit `menuconfig`, choose **Yes** to save. The file must be named `.config` (the default). Then confirm your key settings:
 
 ```bash
-grep -E '^CONFIG_(EXT4_FS|EFI_STUB|USB_STORAGE|USB_XHCI_HCD|BLK_DEV_SD)=' .config
+grep -E '^CONFIG_(EXT4_FS|EFI_STUB|USB_STORAGE|USB_XHCI_HCD|BLK_DEV_SD|VIRTIO_BLK|DEVTMPFS)=' .config
+grep -E '^CONFIG_(DRM|DRM_SIMPLEDRM|FB|FB_EFI|SYSFB_SIMPLEFB|FRAMEBUFFER_CONSOLE|SERIAL_8250_CONSOLE)=' .config
 ```
 
-Every line that applies to your setup must end in `=y`.
+Every line that applies to your setup must end in `=y`. The second command checks the screen and serial-console drivers; all seven should be listed. If one is missing, rerun step 3 before compiling.
 
 Compile the kernel. In the chroot, `make` uses `MAKEFLAGS` from your chroot command, so this already runs with your `<jobs>` value. The kernel is mostly C and needs well under 1 GB per job:
 
@@ -7677,6 +7688,22 @@ cp -r Documentation -T /usr/share/doc/linux-7.1.8
 ```
 
 > **Pro tip:** **Keep the kernel source directory** (don't delete `linux-7.1.8` yet). You'll probably want to go back, enable a missing driver and rebuild. Make sure it's owned by root: `chown -R 0:0 /sources/linux-7.1.8`.
+
+**Rebuilding a kernel you already built.** If you've already finished this step (or even booted) and need to add an option, such as the screen drivers above, you don't start over. Reattach the image and enter the chroot with `/root/lfs-enter.sh` (Appendix A), then:
+
+```bash
+cd /sources/linux-7.1.8
+scripts/config -e DRM -e DRM_SIMPLEDRM -e DRM_FBDEV_EMULATION \
+               -e FB -e FB_EFI -e SYSFB_SIMPLEFB -e FRAMEBUFFER_CONSOLE
+make olddefconfig
+make
+make modules_install
+cp -iv arch/x86/boot/bzImage /boot/vmlinuz-7.1.8-lfs-13.1-systemd
+cp -iv System.map /boot/System.map-7.1.8
+cp -iv .config /boot/config-7.1.8
+```
+
+Answer `y` when `cp -i` asks to overwrite. `make` only recompiles what changed, so this is much quicker than the first build. `grub.cfg` already points at this file name, so nothing else changes. Leave the chroot and detach the image as in Phase 10.3, then make a fresh test copy (Phase 10.4).
 
 ### 9.3 Install GRUB and create its menu
 
@@ -7738,20 +7765,28 @@ EOF
 cat > /boot/grub/grub.cfg << "EOF"
 # Begin /boot/grub/grub.cfg
 set default=0
-set timeout=5
+set timeout=10
 
 insmod part_gpt
 insmod ext2
 search --no-floppy --fs-uuid --set=root <UUID>
-set gfxpayload=1024x768x32
+set gfxpayload=keep
 
 menuentry "Tachyon Node (Linux 7.1.8-lfs-13.1-systemd)" {
-        linux   /boot/vmlinuz-7.1.8-lfs-13.1-systemd root=PARTUUID=<PARTUUID> rootwait ro
+        linux   /boot/vmlinuz-7.1.8-lfs-13.1-systemd root=PARTUUID=<PARTUUID> rootwait ro console=tty0 console=ttyS0,115200
 }
 EOF
 ```
 
 Remove the angle brackets when you fill in the IDs. `rootwait` is essential here: Tachyon Node boots from a USB drive, and USB drives take a moment to appear.
+
+What the screen settings do:
+
+- `set gfxpayload=keep` hands the kernel the screen mode GRUB is already using. A fixed mode such as `1024x768x32` can fail on some firmware (including QEMU's OVMF), and then the screen stays blank after GRUB.
+- `console=tty0 console=ttyS0,115200` sends boot messages and a login prompt to **both** the screen (`tty0`) and the first serial port (`ttyS0`). The serial console is a lifeline: if the screen ever stays blank, you can still log in through it (Phase 10.4). The **last** `console=` becomes `/dev/console`, where systemd prints its status lines.
+- `timeout=10` gives you ten seconds to pick a menu entry or press `e` to edit it.
+
+> **Warning:** Everything after `linux` must stay on **one line**, including `console=tty0 console=ttyS0,115200`. If you edit `grub.cfg` by hand and the options end up on a line of their own, GRUB treats that line as an unknown command and the kernel never sees them.
 
 > **Side note:** Why two different IDs? GRUB searches by the **filesystem UUID**. The kernel, which has no initramfs, can only find its root partition by device name or by **PARTUUID** (the partition's own ID in the GPT table). `insmod ext2` loads GRUB's driver for all ext2/3/4 filesystems.
 
@@ -7761,41 +7796,53 @@ Remove the angle brackets when you fill in the IDs. `rootwait` is essential here
 
 ## Phase 10 — The End and First Boot (Book Chapter 11)
 
-### 10.1 Create release files
+### 10.1 Create release files (Tachyon Node branding)
 
-These files identify your system. Many programs read `/etc/os-release`. You'll customize them for your own distro in Phase 11.
+These files identify your system. Many programs read `/etc/os-release`, and the console login screen prints `/etc/issue` (or, if it's missing, the `PRETTY_NAME` from `/etc/os-release`). The book fills them with "Linux From Scratch" values, which is why an unbranded build greets you with `Linux From Scratch 13.1-systemd` above `login:`. Tachyon Node writes its own instead.
+
+First, the book's one-line record of which LFS version the base came from. Keep it: it's handy when asking for help:
 
 ```bash
 echo 13.1-systemd > /etc/lfs-release
 ```
 
-```bash
-cat > /etc/lsb-release << "EOF"
-DISTRIB_ID="Linux From Scratch"
-DISTRIB_RELEASE="13.1-systemd"
-DISTRIB_CODENAME="<your name here>"
-DISTRIB_DESCRIPTION="Linux From Scratch"
-EOF
-```
+Then Tachyon Node's identity, in place of the book's `lsb-release` and `os-release` examples:
 
 ```bash
 cat > /etc/os-release << "EOF"
-NAME="Linux From Scratch"
-VERSION="13.1-systemd"
-ID=lfs
-PRETTY_NAME="Linux From Scratch 13.1-systemd"
-VERSION_CODENAME="<your name here>"
-HOME_URL="https://www.linuxfromscratch.org/lfs/"
-RELEASE_TYPE="stable"
+NAME="Tachyon Node"
+VERSION="0.1 (LFS base)"
+ID=tachyon-node
+VERSION_ID=0.1
+PRETTY_NAME="Tachyon Node 0.1"
+RELEASE_TYPE="development"
+EOF
+
+cat > /etc/lsb-release << "EOF"
+DISTRIB_ID="Tachyon Node"
+DISTRIB_RELEASE="0.1"
+DISTRIB_DESCRIPTION="Tachyon Node 0.1"
+EOF
+
+echo 0.1 > /etc/tachyon-release
+echo tachyon > /etc/hostname
+
+cat > /etc/issue << "EOF"
+Tachyon Node 0.1 \n (\l)
+
 EOF
 ```
+
+> **Side note:** `ID=tachyon-node` is the machine-readable name scripts check for; keep it lowercase with no spaces. Leave out `ID_LIKE=suse`: that line tells installers and package tools "treat me like SUSE," and Tachyon Node can't install SUSE packages, so it would mislead them. In `/etc/issue`, `\n` prints the hostname and `\l` the console name (for example `tty1` or `ttyS0`). Phase 11.1 covers the optional extras (codename, web address, `RELEASE_TYPE="stable"`).
 
 ### 10.2 Final checklist before the first boot
 
 - [ ] Root password set (`passwd root`, done in the Shadow step)
 - [ ] `/etc/fstab` uses the correct UUIDs
 - [ ] Kernel is in `/boot`, and `grub.cfg` points to it with the correct `root=PARTUUID=`
-- [ ] `grub.cfg` has `rootwait` (the disk will be USB)
+- [ ] `grub.cfg` has `rootwait` (the disk will be USB), `set gfxpayload=keep`, and `console=tty0 console=ttyS0,115200` on the **same line** as `linux`
+- [ ] Screen drivers are built in (`DRM_SIMPLEDRM`, `FB_EFI`, `SYSFB_SIMPLEFB`, `FRAMEBUFFER_CONSOLE`; second `grep` in 9.2)
+- [ ] `/etc/os-release` and `/etc/issue` say Tachyon Node (10.1)
 - [ ] Temporary `/etc/resolv.conf` (if you created one) is deleted
 - [ ] Disk, USB and filesystem drivers are **built into** the kernel
 - [ ] `/boot/efi/EFI/BOOT/BOOTX64.EFI` exists (UEFI)
@@ -7843,35 +7890,59 @@ cp -v --sparse=always /root/tachyon-node.img /root/tachyon-node-v1.img
 
 ### 10.4 Boot-test the image in a small VM (inside WSL)
 
-QEMU runs a virtual PC inside WSL. It shows its screen over **VNC**, which you open with a VNC viewer on Windows. It uses port **5901**, so it doesn't clash with the IPRPS test VM on 5900.
+QEMU runs a virtual PC inside WSL. You watch its screen with a **VNC viewer** on Windows, and you can also log in straight from the openSUSE terminal through the VM's **serial console**.
 
-Install QEMU and its UEFI firmware once, as root:
+Install QEMU and its UEFI firmware once, as root. openSUSE has no `nano` by default, so add it too if you like a simple editor:
 
 ```bash
-zypper install qemu-x86 qemu-ovmf-x86_64
-ls -l /dev/kvm      # if it exists, the VM runs at full speed
+zypper install qemu-x86 qemu-ovmf-x86_64 nano
+ls -l /dev/kvm                          # if it exists, the VM runs at full speed
+ls /usr/share/qemu/ | grep -i ovmf      # the firmware files
 ```
 
-Test a **copy** of the image, so the test never changes the real one. Then start the VM with **UEFI** firmware:
+The firmware files you need are `ovmf-x86_64-4m-code.bin` and `ovmf-x86_64-4m-vars.bin`. Note the **`-4m`** in both names: that's the current 4 MB layout, and the older names without it may be missing.
+
+Test a **copy** of the image, so the test never changes the real one. The VM also gets its own copy of the firmware's settings file (`vars`), because UEFI writes to it:
 
 ```bash
 cp -v --sparse=always /root/tachyon-node.img /root/tachyon-test.img
-cp -v /usr/share/qemu/ovmf-x86_64-vars.bin /root/tachyon-test-vars.bin
+cp -v /usr/share/qemu/ovmf-x86_64-4m-vars.bin /root/tachyon-test-vars.bin
+```
+
+Start the VM with **UEFI** firmware:
+
+```bash
 qemu-system-x86_64 -accel kvm -accel tcg -m 4096 -smp 4 \
-    -drive if=pflash,format=raw,readonly=on,file=/usr/share/qemu/ovmf-x86_64-code.bin \
+    -drive if=pflash,format=raw,readonly=on,file=/usr/share/qemu/ovmf-x86_64-4m-code.bin \
     -drive if=pflash,format=raw,file=/root/tachyon-test-vars.bin \
     -drive file=/root/tachyon-test.img,format=raw,if=virtio \
     -nic user,model=virtio-net-pci \
-    -display none -vnc 127.0.0.1:1
+    -display none -vnc 0.0.0.0:1 \
+    -serial mon:stdio
 ```
 
-On Windows, open your VNC viewer and connect to `localhost:5901`. You should see the GRUB menu, then boot messages, then the Tachyon Node `login:` prompt. To stop the VM, press `Ctrl+C` in the openSUSE window.
+**Two ways to see it:**
+
+1. **Serial console (in this terminal).** Boot messages scroll by right in the openSUSE window, ending at `tachyon login:`. Log in as root here. This works even if the screen driver is missing.
+2. **VNC (the screen).** In openSUSE, run `hostname -I` and note the first address (for example `172.28.144.1`). On Windows, open RealVNC Viewer (or TigerVNC) and connect to **`<that address>:5901`**. You should see the GRUB menu, then boot messages, then `login:`.
+
+`-vnc 0.0.0.0:1` means display 1, which is port **5901**, so it doesn't clash with the IPRPS test VM on 5900. When the IPRPS VM isn't running, `-vnc 0.0.0.0:0` and port **5900** work too. `0.0.0.0` lets Windows reach the VM through WSL's own address; `localhost` forwarding doesn't always reach it.
+
+**To stop the VM**, log in and run `poweroff`, or press **`Ctrl+A`, then `X`** in the openSUSE window. With `-serial mon:stdio`, `Ctrl+C` goes to the VM, not to QEMU.
 
 To test the **BIOS** path, run the same `qemu-system-x86_64` command without the two `-drive if=pflash` lines.
 
-> **Side note:** If `/dev/kvm` doesn't exist, WSL has no nested virtualization on this PC. `-accel tcg` then emulates the CPU in software: much slower, but fine for watching a boot. If the OVMF file names differ on your release, `ls /usr/share/qemu/ | grep -i ovmf` shows them.
+> **Side note:** If `/dev/kvm` doesn't exist, WSL has no nested virtualization on this PC. `-accel tcg` then emulates the CPU in software: much slower, but fine for watching a boot.
 
 > **Side note:** The VM's disk is VirtIO, which is why Phase 9.2 builds in the `kvm_guest.config` drivers. If the kernel stops with "VFS: Unable to mount root fs" in the VM but the USB boot works, `VIRTIO_BLK` is missing.
+
+> **Side note:** **Troubleshooting the test VM.**
+> - **The screen stops at `Booting 'Tachyon Node ...'`, but the serial console reaches `login:`.** The system booted; only the screen driver is missing. Build in the screen drivers (Phase 9.2, step 3, and "Rebuilding a kernel you already built"), and check `grub.cfg` has `set gfxpayload=keep`.
+> - **Both stop at `Booting ...`, nothing on serial either.** The kernel options didn't reach the kernel. Check that `console=tty0 console=ttyS0,115200` is on the **same line** as `linux` in `grub.cfg`. At the GRUB menu, press `e` to see the entry exactly as GRUB reads it.
+> - **No QEMU window appears.** That's expected: `-display none` opens no window. WSLg windows (`-display gtk` or `sdl`) didn't appear on this PC, so use VNC and the serial console.
+> - **VNC can't connect.** Use the address from `hostname -I`, not `localhost`, and the right port (5901 for `:1`, 5900 for `:0`). Make sure QEMU is still running.
+> - **QEMU says the firmware file isn't found.** Use the `-4m` file names above; `ls /usr/share/qemu/ | grep -i ovmf` shows what your release installed.
+> - **To keep a log of the boot**, replace `-serial mon:stdio` with `-serial file:/root/serial.log` and read it with `less /root/serial.log` afterwards (you can't log in through serial then).
 
 ### 10.5 Write the image to a USB drive (Windows)
 
@@ -7952,7 +8023,7 @@ LFS gives you a *foundation*. A distribution that other people can install and u
 
 ### 11.1 Give it an identity
 
-Replace the book's release files from Phase 10 with Tachyon Node's identity. Many tools read `/etc/os-release`. Run these inside the chroot (or on the booted system as root):
+Phase 10.1 already wrote Tachyon Node's basic identity. Here is the fuller version to grow into, with a codename and web address once you have them. Run it inside the chroot (or on the booted system as root):
 
 ```bash
 cat > /etc/os-release << "EOF"
@@ -8160,7 +8231,9 @@ chroot "$LFS" /usr/bin/env -i   \
 | `mount: ... UUID=... can't find` or `$LFS` is empty after a restart | WSL restarted and the image is detached | Reattach and mount it (Appendix A) |
 | `lsblk` shows `loopX` but no `loopXp1`–`loopXp4` | The kernel didn't read the image's partition table | `partx -a /dev/loopX` |
 | `lsblk` or `blkid` in openSUSE also lists IPRPS partitions | Loop devices are shared by all WSL distributions | Normal. Use only the loop device that `losetup -j /root/tachyon-node.img` shows |
-| VNC viewer shows the IPRPS test VM | Wrong port | Tachyon Node's test VM is on `localhost:5901`, IPRPS's on `5900` |
+| VNC viewer shows the IPRPS test VM | Wrong port | Tachyon Node's test VM is on `<WSL address>:5901` (`hostname -I`), IPRPS's on `5900` |
+| Test VM screen frozen at `Booting 'Tachyon Node ...'` | Screen drivers not built in, or `gfxpayload` set to a fixed mode | Log in on the serial console, then see the troubleshooting box in Phase 10.4 |
+| Login banner says `Linux From Scratch 13.1-systemd` | The book's release files were used | Write Tachyon Node's `/etc/os-release` and `/etc/issue` (Phase 10.1) |
 | openSUSE won't start: "The system cannot find the path specified" | The SSD (`H:`) isn't plugged in, or got another drive letter | Plug it in; in Disk Management give it the letter `H` again |
 | QEMU test VM is very slow | No `/dev/kvm` in WSL, so QEMU emulates the CPU | Fine for a boot test. Otherwise test on real hardware (Phase 10.6) |
 | WSL shows mount errors each time openSUSE starts | Tachyon Node's fstab was written into openSUSE's `/etc/fstab` by mistake | Restore the saved copy (Appendix D) |
@@ -8183,7 +8256,7 @@ chroot "$LFS" /usr/bin/env -i   \
 | Tachyon Node disk | `/root/tachyon-node.img` (80 GB), attached as `/dev/loopX` (check with `losetup -j`); IDs in `/root/tachyon-disk-ids.txt` |
 | Disk script | `partition-lfs-disk.sh --image /root/tachyon-node.img` |
 | Parallel jobs | `-j$(nproc)` alone; half the cores while the IPRPS build runs (`MAKEFLAGS`, `TESTSUITEFLAGS`, `NINJAJOBS`) |
-| Test VM | QEMU in openSUSE, VNC `localhost:5901` |
+| Test VM | QEMU in openSUSE, VNC `<WSL address>:5901` (`hostname -I`), serial console in the terminal |
 | WSL memory | `.wslconfig` (shared with IPRPS): `memory=24GB`, `swap=8GB` |
 | Swap | Build: WSL's own swap. Tachyon Node: 4 GiB partition in the image |
 | Build user | `lfs` (Phases 4–5 only) |
