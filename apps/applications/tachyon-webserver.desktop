@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Local Web Server
+Comment=Open this computer's web server (http://localhost/)
+Exec=xdg-open http://localhost/
+Icon=tachyon-webserver
+Terminal=false
+Categories=X-Tachyon;Development;

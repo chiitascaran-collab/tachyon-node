@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Space Weather
+Comment=Solar and geomagnetic conditions from NOAA SWPC
+Exec=tachyon-open spaceweather
+Icon=tachyon-spaceweather
+Terminal=false
+Categories=X-Tachyon;Science;Astronomy;

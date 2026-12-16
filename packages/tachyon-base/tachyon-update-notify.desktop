@@ -1,0 +1,5 @@
+[Desktop Entry]
+Type=Application
+Name=Tachyon update notifications
+Exec=/usr/bin/tachyon-update-notify
+NoDisplay=true

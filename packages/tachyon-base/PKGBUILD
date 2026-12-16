@@ -1,0 +1,42 @@
+# Tachyon Node: the package manager's settings, Tachyon Updates and tachyon-update (Part 2 guide, Part 15)
+# Maintainer: Mythical Legends Publishing, LLC
+#
+# tachyon-base's version IS the Tachyon Node version. A point release (0.1.1, ...) raises pkgver here and
+# adds what it needs to depends=() - for example 'openssl>=3.6.2' - so "update everything" brings it in.
+# Build with the repository's address set:  TACHYON_REPO_URL=https://example.org/tachyon/repo makepkg -f --nodeps
+
+pkgname=tachyon-base
+pkgver=0.1
+pkgrel=1
+pkgdesc='Tachyon Node: pacman settings, Tachyon Updates and the update check'
+arch=(any)
+url='https://github.com/chiitascaran-collab/tachyon-node'
+license=(GPL-2.0-only)
+depends=(pacman tachyon-keyring)
+backup=(etc/pacman.conf etc/pacman.d/tachyon-mirrorlist)
+
+prepare() {
+  [[ ${TACHYON_REPO_URL:-} =~ ^https://[^\ ]+$ ]] || {
+    echo "Set TACHYON_REPO_URL to the repository's https:// address (guide 15.4)." >&2; return 1; }
+}
+
+package() {
+  local s="$startdir"
+  install -Dm644 "$s/pacman.conf" "$pkgdir/etc/pacman.conf"
+  install -Dm644 /dev/stdin "$pkgdir/etc/pacman.d/tachyon-mirrorlist" << MIRRORS
+# Tachyon Node package repositories (guide 15). \$repo is tachyon-core, tachyon-apps or tachyon-extra.
+# Servers are tried in order. Packages are checked against the Tachyon signing key, so a mirror can't change them.
+Server = ${TACHYON_REPO_URL%/}/0/\$repo/\$arch
+MIRRORS
+  install -Dm755 "$s/tachyon-update"        "$pkgdir/usr/bin/tachyon-update"
+  install -Dm755 "$s/tachyon-update-notify" "$pkgdir/usr/bin/tachyon-update-notify"
+  install -Dm644 "$s/tachyon-updates.desktop"       "$pkgdir/usr/share/applications/tachyon-updates.desktop"
+  install -Dm644 "$s/tachyon-update-notify.desktop" "$pkgdir/etc/xdg/autostart/tachyon-update-notify.desktop"
+  for u in tachyon-update-check.service tachyon-update-check.timer tachyon-pacman-keyring.service; do
+    install -Dm644 "$s/$u" "$pkgdir/usr/lib/systemd/system/$u"
+  done
+  for k in tachyon-desktop-db tachyon-icon-cache tachyon-systemd-reload; do
+    install -Dm644 "$s/$k.hook" "$pkgdir/usr/share/libalpm/hooks/$k.hook"
+  done
+  install -dm755 "$pkgdir/var/lib/tachyon-updates"
+}

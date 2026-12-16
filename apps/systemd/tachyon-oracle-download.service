@@ -1,0 +1,11 @@
+[Unit]
+Description=Tachyon AI Oracle: download a GGUF model
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=apache
+Group=apache
+ExecStart=/usr/bin/tachyon-oracle-model --from-request
+TimeoutStartSec=infinity

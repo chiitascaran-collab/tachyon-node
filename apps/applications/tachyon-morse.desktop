@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Morse Trainer
+Comment=Learn and practise Morse code (CW)
+Exec=tachyon-open morse
+Icon=tachyon-morse
+Terminal=false
+Categories=X-Tachyon;HamRadio;Education;

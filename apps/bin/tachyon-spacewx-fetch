@@ -1,0 +1,65 @@
+#!/usr/bin/php
+<?php
+// SPDX-License-Identifier: GPL-2.0-only
+// Copyright (C) 2026 Mythical Legends Publishing, LLC
+// tachyon-spacewx-fetch — store NOAA SWPC readings in the tachyon database (guidebook 14.3).
+// Run by tachyon-spacewx.timer every 10 minutes. Readings older than 90 days are removed.
+declare(strict_types=1);
+require '/usr/share/tachyon/lib/tachyon.php';
+
+const SWPC = 'https://services.swpc.noaa.gov/';
+$db = tachyon_db();
+$ins = $db->prepare('INSERT IGNORE INTO spacewx (observed_at, metric, value, source) VALUES (?, ?, ?, ?)');
+$count = 0;
+
+function fetch_json(string $path): array {
+    $r = tachyon_http(SWPC . $path, ['timeout' => 40]);
+    if ($r['code'] !== 200) { fwrite(STDERR, "$path: HTTP {$r['code']} {$r['error']}\n"); return []; }
+    $d = json_decode($r['body'], true);
+    return is_array($d) ? $d : [];
+}
+function t(string $tag): string { return gmdate('Y-m-d H:i:s', strtotime($tag . (str_ends_with($tag, 'Z') ? '' : 'Z'))); }
+function put(string $tag, string $metric, $v, string $src): void {
+    global $ins, $count;
+    if ($v === null || $v === '' || !is_numeric($v)) return;
+    $ins->execute([t($tag), $metric, (float)$v, $src]); $count += $ins->rowCount();
+}
+
+// Planetary K index, 1-minute estimates (fields: time_tag, kp_index, estimated_kp, kp)
+foreach (fetch_json('json/planetary_k_index_1m.json') as $r)
+    put($r['time_tag'] ?? '', 'kp', $r['estimated_kp'] ?? $r['kp_index'] ?? null, 'swpc planetary_k_index_1m');
+
+// 10.7 cm solar radio flux (Penticton)
+foreach (fetch_json('json/f107_cm_flux.json') as $r)
+    put($r['time_tag'] ?? '', 'sfi', $r['flux'] ?? null, 'swpc f107_cm_flux');
+
+// GOES X-rays, long channel 0.1-0.8 nm (W/m2) — the flare class scale
+foreach (fetch_json('json/goes/primary/xrays-6-hour.json') as $r)
+    if (($r['energy'] ?? '') === '0.1-0.8nm') put($r['time_tag'] ?? '', 'xray_flux', $r['flux'] ?? null, 'goes primary xrays');
+
+// GOES integral protons >= 10 MeV (pfu) — radiation storms, polar HF absorption
+foreach (fetch_json('json/goes/primary/integral-protons-6-hour.json') as $r)
+    if (($r['energy'] ?? '') === '>=10 MeV') put($r['time_tag'] ?? '', 'proton_10mev', $r['flux'] ?? null, 'goes primary protons');
+
+// Real-time solar wind at L1 (replaced products/solar-wind/* in April 2026). Only the active spacecraft.
+foreach (fetch_json('json/rtsw/rtsw_wind_1m.json') as $r) {
+    if (array_key_exists('active', $r) && !$r['active']) continue;
+    put($r['time_tag'] ?? '', 'sw_speed', $r['proton_speed'] ?? null, 'rtsw ' . ($r['source'] ?? ''));
+    put($r['time_tag'] ?? '', 'sw_density', $r['proton_density'] ?? null, 'rtsw ' . ($r['source'] ?? ''));
+}
+foreach (fetch_json('json/rtsw/rtsw_mag_1m.json') as $r) {
+    if (array_key_exists('active', $r) && !$r['active']) continue;
+    put($r['time_tag'] ?? '', 'sw_bz', $r['bz_gsm'] ?? null, 'rtsw ' . ($r['source'] ?? ''));
+    put($r['time_tag'] ?? '', 'sw_bt', $r['bt'] ?? null, 'rtsw ' . ($r['source'] ?? ''));
+}
+
+// Alerts, watches and warnings
+$a = $db->prepare('INSERT IGNORE INTO spacewx_alerts (id, issued_at, message) VALUES (?, ?, ?)');
+foreach (fetch_json('products/alerts.json') as $r) {
+    if (!isset($r['product_id'], $r['issue_datetime'], $r['message'])) continue;
+    $a->execute([substr($r['product_id'] . ' ' . $r['issue_datetime'], 0, 64), t($r['issue_datetime']), $r['message']]);
+}
+
+$db->exec("DELETE FROM spacewx WHERE observed_at < UTC_TIMESTAMP() - INTERVAL 90 DAY");
+$db->exec("DELETE FROM spacewx_alerts WHERE issued_at < UTC_TIMESTAMP() - INTERVAL 90 DAY");
+echo "tachyon-spacewx-fetch: $count new readings\n";

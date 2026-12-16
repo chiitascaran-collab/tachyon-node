@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=MariaDB Console
+Comment=The database console (administrators)
+Exec=xfce4-terminal --title=MariaDB -x sudo mariadb
+Icon=tachyon-mariadb
+Terminal=false
+Categories=X-Tachyon;Development;Database;

@@ -1,0 +1,20 @@
+# Tachyon Node: the Tachyon apps (Part 2 guide, Part 14) from apps/ in this repository
+# Maintainer: Mythical Legends Publishing, LLC
+#
+# Users' data is never in this package: it stays in MariaDB, /etc/tachyon and /var/lib/tachyon.
+# Raise pkgver (the date) for every change to apps/.
+
+pkgname=tachyon-apps
+pkgver=2026.12.16
+pkgrel=1
+pkgdesc='Tachyon Hub, Space Weather, NASA Data, Exoplanet Database, Station Log, Radio Streams, Morse Trainer and AI Oracle'
+arch=(any)
+url='https://github.com/chiitascaran-collab/tachyon-node'
+license=(GPL-2.0-only)
+depends=(tachyon-base)
+backup=(etc/httpd/extra/tachyon.conf)
+install=tachyon-apps.install
+
+package() {
+  bash "$startdir/../../apps/install.sh" "$pkgdir"
+}

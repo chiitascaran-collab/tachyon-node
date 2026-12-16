@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Radio Streams
+Comment=Internet radio, scanner feeds, nets and WebSDR receivers
+Exec=tachyon-open streams
+Icon=tachyon-radio-streams
+Terminal=false
+Categories=X-Tachyon;HamRadio;Audio;AudioVideo;

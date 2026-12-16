@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Exoplanet Database
+Comment=Search every confirmed exoplanet (NASA Exoplanet Archive)
+Exec=tachyon-open exoplanets
+Icon=tachyon-exoplanets
+Terminal=false
+Categories=X-Tachyon;Science;Astronomy;

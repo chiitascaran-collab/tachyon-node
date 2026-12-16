@@ -1,0 +1,52 @@
+#!/usr/bin/php
+<?php
+// SPDX-License-Identifier: GPL-2.0-only
+// Copyright (C) 2026 Mythical Legends Publishing, LLC
+// tachyon-exoplanets-sync — download the NASA Exoplanet Archive's Planetary Systems Composite
+// table (pscomppars, one row per confirmed planet) into the tachyon_exoplanets database (14.5).
+// The new copy is loaded beside the old one and swapped in one step, so the app never sees half a table.
+declare(strict_types=1);
+require '/usr/share/tachyon/lib/tachyon.php';
+
+$cols = ['pl_name','hostname','sy_snum','sy_pnum','discoverymethod','disc_year','disc_facility',
+         'pl_orbper','pl_orbsmax','pl_rade','pl_bmasse','pl_eqt','pl_insol','pl_orbeccen',
+         'st_spectype','st_teff','st_rad','st_mass','sy_dist','ra','dec','sy_vmag'];
+$adql = 'select ' . implode(',', $cols) . ' from pscomppars';
+$url = 'https://exoplanetarchive.ipac.caltech.edu/TAP/sync?query=' . rawurlencode($adql) . '&format=csv';
+
+$tmp = tempnam(sys_get_temp_dir(), 'exo');
+$fh = fopen($tmp, 'w');
+$ch = curl_init($url);
+curl_setopt_array($ch, [CURLOPT_FILE => $fh, CURLOPT_FOLLOWLOCATION => true, CURLOPT_TIMEOUT => 600,
+                        CURLOPT_USERAGENT => 'TachyonNode/0.1 (exoplanet sync)']);
+$ok = curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE); curl_close($ch); fclose($fh);
+$lines = $ok ? count(file($tmp)) - 1 : 0;
+if (!$ok || $code !== 200 || $lines < 1000) {
+    unlink($tmp);
+    fwrite(STDERR, "tachyon-exoplanets-sync: download failed (HTTP $code, $lines rows); keeping the current table\n");
+    exit(1);
+}
+
+$db = tachyon_db('tachyon_exoplanets');
+$db->exec('DROP TABLE IF EXISTS planets_new');
+$db->exec('CREATE TABLE planets_new (
+  pl_name VARCHAR(80) PRIMARY KEY, hostname VARCHAR(80) NOT NULL, sy_snum TINYINT, sy_pnum TINYINT,
+  discoverymethod VARCHAR(60), disc_year SMALLINT, disc_facility VARCHAR(120),
+  pl_orbper DOUBLE, pl_orbsmax DOUBLE, pl_rade DOUBLE, pl_bmasse DOUBLE, pl_eqt DOUBLE, pl_insol DOUBLE, pl_orbeccen DOUBLE,
+  st_spectype VARCHAR(40), st_teff DOUBLE, st_rad DOUBLE, st_mass DOUBLE, sy_dist DOUBLE,
+  ra DOUBLE, `dec` DOUBLE, sy_vmag DOUBLE,
+  KEY (hostname), KEY (disc_year), KEY (discoverymethod), KEY (pl_rade), KEY (sy_dist)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');
+$vars = implode(',', array_map(fn($c) => "@v_$c", $cols));
+$sets = implode(',', array_map(fn($c) => "`$c` = NULLIF(@v_$c, '')", $cols));
+$db->exec("LOAD DATA LOCAL INFILE " . $db->quote($tmp) . " INTO TABLE planets_new CHARACTER SET utf8mb4
+  FIELDS TERMINATED BY ',' OPTIONALLY ENCLOSED BY '\"' LINES TERMINATED BY '\\n' IGNORE 1 LINES ($vars) SET $sets");
+unlink($tmp);
+$n = (int)$db->query('SELECT COUNT(*) FROM planets_new')->fetchColumn();
+if ($n < 1000) { fwrite(STDERR, "tachyon-exoplanets-sync: only $n rows loaded; keeping the current table\n"); exit(1); }
+$db->exec('CREATE TABLE IF NOT EXISTS planets LIKE planets_new');
+$db->exec('RENAME TABLE planets TO planets_old, planets_new TO planets');
+$db->exec('DROP TABLE planets_old');
+$db->exec("CREATE TABLE IF NOT EXISTS sync_log (synced_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, planets INT)");
+$db->prepare('INSERT INTO sync_log (planets) VALUES (?)')->execute([$n]);
+echo "tachyon-exoplanets-sync: $n confirmed planets\n";

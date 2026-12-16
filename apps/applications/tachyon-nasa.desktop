@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=NASA Data
+Comment=Astronomy picture of the day, solar events and near-Earth asteroids
+Exec=tachyon-open nasa
+Icon=tachyon-nasa-data
+Terminal=false
+Categories=X-Tachyon;Science;Astronomy;

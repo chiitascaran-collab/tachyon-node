@@ -1,0 +1,14 @@
+[Unit]
+Description=Tachyon first boot: this computer's database password and key
+ConditionPathExists=!/var/lib/tachyon/db-done
+After=mariadb.service
+Requires=mariadb.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/tachyon-db-init
+TimeoutStartSec=300
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

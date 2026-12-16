@@ -1,0 +1,54 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-only
+# Copyright (C) 2026 Mythical Legends Publishing, LLC
+# tachyon-oracle-model — GGUF models for the AI Oracle's local engine (guidebook 14.8)
+#   tachyon-oracle-model list                  models on this computer
+#   tachyon-oracle-model download URL          download a .gguf from huggingface.co (resumes)
+#   tachyon-oracle-model use FILE.gguf         make FILE the model the local engine runs
+#   tachyon-oracle-model --from-request        (tachyon-oracle-download.service) run the request the Oracle page left
+# Run as root or as apache (the web server's account owns the model folder).
+set -euo pipefail
+MODELS=/var/lib/tachyon/models
+STATE=/var/lib/tachyon/oracle
+STATUS=$STATE/download.json
+URL_RE='^https://huggingface\.co/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+/resolve/[A-Za-z0-9._-]+/[A-Za-z0-9._/-]+\.gguf$'
+
+status() { printf '{"state":"%s","file":"%s","bytes":%s,"total":%s,"message":"%s"}\n' "$1" "$2" "$3" "$4" "$5" > "$STATUS.tmp" && mv -f "$STATUS.tmp" "$STATUS"; }
+as_owner() { [ "$(id -u)" = 0 ] && chown apache:apache "$@" || true; }
+
+download() {
+  local url=$1
+  [[ $url =~ $URL_RE ]] || { echo "Only huggingface.co .../resolve/<revision>/<file>.gguf addresses are accepted" >&2; status failed "" 0 0 "address not accepted"; exit 2; }
+  local file; file=$(basename "$url")
+  local total; total=$(curl -sIL "$url" | awk 'tolower($1)=="content-length:"{n=$2} END{gsub(/\r/,"",n); print n+0}')
+  local free; free=$(df -B1 --output=avail "$MODELS" | tail -1)
+  if [ "$total" -gt 0 ] && [ "$total" -gt $(( free - 2*1024*1024*1024 )) ]; then
+    status failed "$file" 0 "$total" "not enough disk space"; echo "Not enough free disk space for $file" >&2; exit 3
+  fi
+  status downloading "$file" 0 "$total" ""
+  ( while sleep 2; do s=$(stat -c %s "$MODELS/$file.part" 2>/dev/null || echo 0); status downloading "$file" "$s" "$total" ""; done ) &
+  local mon=$!
+  if curl -fL --retry 3 -C - -o "$MODELS/$file.part" "$url"; then
+    kill $mon 2>/dev/null; wait $mon 2>/dev/null || true
+    head -c 4 "$MODELS/$file.part" | grep -q GGUF || { status failed "$file" 0 "$total" "not a GGUF file"; rm -f "$MODELS/$file.part"; exit 4; }
+    mv -f "$MODELS/$file.part" "$MODELS/$file"; as_owner "$MODELS/$file"; chmod 644 "$MODELS/$file"
+    status done "$file" "$(stat -c %s "$MODELS/$file")" "$total" ""
+    echo "Downloaded $MODELS/$file"
+  else
+    kill $mon 2>/dev/null; wait $mon 2>/dev/null || true
+    status failed "$file" "$(stat -c %s "$MODELS/$file.part" 2>/dev/null || echo 0)" "$total" "download failed; start it again to resume"
+    exit 5
+  fi
+}
+
+case "${1:-list}" in
+  list) ls -lh "$MODELS"/*.gguf 2>/dev/null || echo "No models yet."; echo "In use: $(cat $STATE/current-model 2>/dev/null || echo none)";;
+  download) [ $# -eq 2 ] || { echo "usage: tachyon-oracle-model download URL" >&2; exit 1; }; download "$2";;
+  use) f=$(basename "${2:?usage: tachyon-oracle-model use FILE.gguf}")
+       [ -f "$MODELS/$f" ] || { echo "No such model: $MODELS/$f" >&2; exit 1; }
+       echo "$MODELS/$f" > "$STATE/current-model"; as_owner "$STATE/current-model"; echo "The local engine now uses $f";;
+  --from-request) req=$STATE/download-request
+       [ -s "$req" ] || exit 0
+       url=$(head -1 "$req"); rm -f "$req"; download "$url";;
+  *) sed -n '3,9p' "$0"; exit 1;;
+esac

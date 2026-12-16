@@ -1,0 +1,34 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-only
+# Copyright (C) 2026 Mythical Legends Publishing, LLC
+# tachyon-db-init — first boot: this computer's own database password and encryption key (guidebook 16.1).
+# Safe to run again: it keeps the data and gives the apps a fresh password.
+set -euo pipefail
+ETC=/etc/tachyon
+for i in $(seq 180); do mariadb-admin -u root ping >/dev/null 2>&1 && break; sleep 1; done
+mariadb-admin -u root ping >/dev/null 2>&1 || { echo "tachyon-db-init: MariaDB isn't answering; will retry at next boot" >&2; exit 1; }
+PW=$(head -c 48 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 32)
+mariadb -u root << SQL
+CREATE DATABASE IF NOT EXISTS tachyon CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE DATABASE IF NOT EXISTS tachyon_exoplanets CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE USER IF NOT EXISTS 'tachyon'@'localhost' IDENTIFIED BY '$PW';
+ALTER USER 'tachyon'@'localhost' IDENTIFIED BY '$PW';
+GRANT ALL PRIVILEGES ON tachyon.* TO 'tachyon'@'localhost';
+GRANT ALL PRIVILEGES ON tachyon_exoplanets.* TO 'tachyon'@'localhost';
+FLUSH PRIVILEGES;
+SQL
+mariadb -u root tachyon < /usr/share/tachyon/schema/tachyon-core.sql
+install -dm750 -o root -g apache "$ETC"
+umask 027
+cat > "$ETC/db.php.new" << PHP
+<?php
+return ['name' => 'tachyon', 'user' => 'tachyon', 'pass' => '$PW'];
+PHP
+chown root:apache "$ETC/db.php.new" && mv -f "$ETC/db.php.new" "$ETC/db.php"
+# The key that encrypts saved API keys. Never replaced once made: a new one would make saved keys unreadable.
+if [ ! -s "$ETC/secret.key" ]; then
+  head -c 32 /dev/urandom > "$ETC/secret.key"; chown root:apache "$ETC/secret.key"; chmod 640 "$ETC/secret.key"
+fi
+install -dm755 -o apache -g apache /var/lib/tachyon/models /var/lib/tachyon/oracle
+touch /var/lib/tachyon/db-done
+echo "tachyon-db-init: database ready"

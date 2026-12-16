@@ -1,0 +1,9 @@
+[Unit]
+Description=Tachyon AI Oracle: start a model download the Oracle page asked for
+
+[Path]
+PathExists=/var/lib/tachyon/oracle/download-request
+Unit=tachyon-oracle-download.service
+
+[Install]
+WantedBy=paths.target

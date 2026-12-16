@@ -1,0 +1,11 @@
+[Unit]
+Description=Tachyon: refresh the exoplanet catalog from the NASA Exoplanet Archive
+After=network-online.target mariadb.service
+Wants=network-online.target
+ConditionPathExists=/var/lib/tachyon/db-done
+
+[Service]
+Type=oneshot
+User=apache
+Group=apache
+ExecStart=/usr/bin/tachyon-exoplanets-sync
