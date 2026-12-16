@@ -6,7 +6,7 @@ This guidebook is the first part of building **Tachyon Node**, a new Linux distr
 
 > **Side note:** *What "SUSE as the base" means here.* openSUSE is Tachyon Node's **workshop**: it supplies the compiler, tools and disk space used to build the new system, and its package manager (`zypper`) is how you prepare that workshop. The finished Tachyon Node system is compiled from source and contains **none** of openSUSE's binary packages, so it isn't binary-compatible with SUSE and can't use SUSE's RPM repositories. What Tachyon Node can carry over from SUSE is its *ideas*: RPM packaging, a SUSE-style layout and conventions, and later perhaps snapshots on Btrfs. Phase 11 notes where those choices come in.
 
-**Scope of this part.** This guidebook covers **LFS only**: a minimal, bootable Tachyon Node base with a text login. The desktop, applications and release engineering come from **Beyond Linux From Scratch (BLFS)** in **Part 2**, which is a placeholder for now (see Phase 12).
+**Scope of this part.** This guidebook covers **LFS only**: a minimal, bootable Tachyon Node base with a text login. The desktop, applications and release engineering come from **Beyond Linux From Scratch (BLFS)** in **Part 2**, a separate guidebook: **Tachyon-Node-Part-2-BLFS-Guidebook** (`docs/` in the repository, next to this guide). See Phase 12.
 
 > **Side note:** Every command in this guide was extracted directly from the official LFS 13.1-systemd book source, so versions, patches and options match the book exactly. The explanations, notes and tips are written for this guide. When this guide and the book ever disagree, **the book wins**. Keep it open in a browser tab: https://www.linuxfromscratch.org/lfs/downloads/stable-systemd/LFS-BOOK-13.1-NOCHUNKS.html
 
@@ -79,7 +79,7 @@ LFS builds a new system *next to* your openSUSE system, then gradually cuts the 
 | 9. Make it bootable | 10 | fstab, the Linux kernel, GRUB | root (chroot) |
 | 10. First boot | 11 | Detach the image, test it in a VM, write it to USB and boot it | root (host), you (Windows) |
 | 11. Make it Tachyon Node | beyond the book | Identity, packaging and distribution plans | you |
-| 12. BLFS (Part 2) | BLFS book | Placeholder: desktop, apps and release engineering | later |
+| 12. BLFS (Part 2) | BLFS book | Desktop, apps, Tachyon Updates and release engineering, in the Part 2 guidebook | Part 2 |
 
 > **Side note:** *Why so many stages?* Your host's compiler and libraries would "leak" into anything built with them. LFS first builds a **cross-compiler**, a compiler that makes programs for a "different" machine (the new system, identified as `x86_64-lfs-linux-gnu`). Tools built with it can't accidentally depend on the host. Then **chroot** ("change root") makes a folder look like `/` to the programs running inside it, so the final system is built using only its own tools.
 
@@ -1579,7 +1579,7 @@ EOF
 
 ### 11.2 Add the software people expect (BLFS)
 
-This is **Part 2** of the guidebook and is not written yet. See **Phase 12** for the placeholder and what it will cover.
+This is **Part 2** of the guidebook, a separate document: **Tachyon-Node-Part-2-BLFS-Guidebook** (`docs/` in the repository, next to this guide). See **Phase 12** for what it covers.
 
 ### 11.3 Add package management
 
@@ -1593,9 +1593,9 @@ tar -C /tmp/pkg-foo-1.0 -cJpf foo-1.0.pkg.tar.xz .   # this archive is your "pac
 tar -C / -xpf foo-1.0.pkg.tar.xz                     # installing = extracting at /
 ```
 
-> **Side note:** Real package managers add dependency tracking, file lists (for clean removal) and upgrade handling. Options range from simple file-tracking tools (for example `porg`) to full systems. Because Tachyon Node grows out of a SUSE workshop, **RPM** is the natural fit: you already know `rpm` and `zypper` from the host, `rpmbuild` spec files are a well-documented way to describe each package's build, and openSUSE's own spec files on build.opensuse.org are a large library of worked examples. Building `rpm` (and later `zypper` or another front end) for Tachyon Node is an advanced project for Part 2 or later. None of this is in the LFS book, so plan on studying each tool's own documentation.
+> **Side note:** Real package managers add dependency tracking, file lists (for clean removal) and upgrade handling. Options range from simple file-tracking tools (for example `porg`) to full systems. Because Tachyon Node grows out of a SUSE workshop, **RPM** is the natural fit: you already know `rpm` and `zypper` from the host, `rpmbuild` spec files are a well-documented way to describe each package's build, and openSUSE's own spec files on build.opensuse.org are a large library of worked examples. **Part 2 chose pacman instead**, the same package manager as IPRPS OS, with signed Tachyon repositories and the `tachyon-update` tool (Part 2, Part 15). None of this is in the LFS book.
 
-> **Pro tip:** Even before you choose a package manager, start keeping the **staging-directory habit** above for every BLFS package. Packages installed with `DESTDIR` can be turned into RPMs later; packages installed straight into `/` can't.
+> **Pro tip:** Even before you choose a package manager, start keeping the **staging-directory habit** above for every BLFS package. Packages installed with `DESTDIR` can be turned into packages later; packages installed straight into `/` can't.
 
 ### 11.4 Make builds repeatable
 
@@ -1645,23 +1645,22 @@ You are now the security team. Watch the LFS and BLFS security advisories (https
 
 ---
 
-## Phase 12 — BLFS: Desktop, Applications and Release (Part 2, Placeholder)
+## Phase 12 — BLFS: Desktop, Applications and Release (Part 2)
 
-> **Side note:** **This part is not written yet.** Part 1 ends with a bootable Tachyon Node base. Part 2 will be written as a separate guidebook once the LFS base boots, following the same style as this one.
+Part 2 is a separate guidebook: **Tachyon-Node-Part-2-BLFS-Guidebook** (`docs/` in the repository, next to this guide). It starts from exactly the system this guide produces and covers:
 
-**Planned contents of Part 2** (subject to change when it's written):
+| Parts | What it adds |
+|---|---|
+| 0–3 | Host preparation in openSUSE, snapshots, the build user, Stage A (getting online: make-ca, wget, curl, sudo, OpenSSH) |
+| 4–8 | Generic kernel, firmware, microcode and initramfs; networking; graphics (Mesa, Xorg); Stages B–H, 328 BLFS packages in dependency order |
+| 9 | The Xfce desktop with Tachyon branding: wallpapers, icon theme, LightDM, panel and menus |
+| 10–12 | Apache, PHP and MariaDB on this computer only; the radio and SDR stack; Firefox, Qt 6 and coding tools |
+| 13 | Upstream programs: Hamlib, fldigi, flrig, Dire Wolf, Pat (Winlink), JS8Call, SDR++, llama.cpp, the Science Workbench |
+| 14 | The Tachyon apps: Hub, Space Weather, NASA, Exoplanets, Station Log, Radio Streams, Morse Trainer, AI Oracle |
+| 15 | Tachyon Updates: pacman, signed repositories, `tachyon-update` |
+| 16–19 | First boot, installer, release images, publishing, after the release |
 
-| Stage | What it adds | Build notes |
-|---|---|---|
-| A. Getting online | `make-ca`, `p11-kit`, `wget`/`curl`, `sudo`, `openssh` | Small packages; normal job count |
-| B. Hardware support | `linux-firmware`, CPU microcode, `pciutils`, `usbutils`, an **initramfs**, a broader generic kernel | Kernel rebuild with many modules |
-| C. Networking | `NetworkManager` or `iwd`/`wpa_supplicant` | — |
-| D. Graphics stack | Mesa, Wayland and/or Xorg | Mesa and LLVM are long builds |
-| E. Desktop | To be decided for Tachyon Node | Qt/KDE and WebKit-based apps are the heaviest builds in BLFS; avoid running them next to big IPRPS builds |
-| F. Applications | Tachyon Node's application set (to be decided) | Rust-based packages (`rustc`, Firefox) are long, memory-hungry builds |
-| G. Packaging and release | Package format (likely RPM), installer, image export, first-boot setup | — |
-
-> **Pro tip:** Until Part 2 exists, two steps are worth doing on the booted base: install **make-ca** and **wget** from BLFS first (HTTPS downloads fail without trusted certificates), and keep `$LFS/sources` and your notes. Part 2 starts from exactly the system this guide produces.
+> **Pro tip:** Before starting Part 2, keep `$LFS/sources` and your notes, and take a snapshot of the finished base image.
 
 ---
 
@@ -1783,7 +1782,7 @@ chroot "$LFS" /usr/bin/env -i   \
 | Test user | `tester` (Phases 6–7, deleted afterward) |
 | Official book | https://www.linuxfromscratch.org/lfs/downloads/stable-systemd/LFS-BOOK-13.1-NOCHUNKS.html |
 | Errata | https://www.linuxfromscratch.org/lfs/errata/13.1-systemd/ |
-| Next steps | Part 2 (BLFS), https://www.linuxfromscratch.org/blfs/ |
+| Next steps | Part 2 guidebook (BLFS), https://www.linuxfromscratch.org/blfs/ |
 
 ## Appendix D — Fixing WSL After an fstab Mix-up
 

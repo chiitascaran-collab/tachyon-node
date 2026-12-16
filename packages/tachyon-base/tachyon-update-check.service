@@ -1,0 +1,8 @@
+[Unit]
+Description=Tachyon Node: look for updates (package lists only)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/tachyon-update check --quiet

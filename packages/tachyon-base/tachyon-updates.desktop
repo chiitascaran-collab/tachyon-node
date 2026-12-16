@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Tachyon Updates
+Comment=Install updates and optional software (administrators)
+Exec=xfce4-terminal --title="Tachyon Updates" --geometry=90x30 -x sudo /usr/bin/tachyon-update menu
+Icon=tachyon-packages
+Terminal=false
+Categories=X-Tachyon;System;Settings;

@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: GPL-2.0-only — Morse Trainer (14.7): Koch lessons, copy practice and text-to-CW, all offline -->
+<html lang="en"><head><meta charset="utf-8"><title>Morse Trainer — Tachyon Node</title>
+<link rel="icon" href="/tachyon/assets/icons/tachyon-morse.svg"><link rel="stylesheet" href="/tachyon/assets/tachyon.css">
+<script src="/tachyon/assets/tachyon.js"></script></head><body>
+<header class="bar"><a href="/tachyon/hub/" class="home">Tachyon Node</a><h1>Morse Trainer</h1></header><main>
+<div class="card"><div class="row">
+  <label>Character speed <input id="wpm" type="number" value="20" min="5" max="45" style="width:5em"> WPM</label>
+  <label>Effective speed <input id="eff" type="number" value="10" min="3" max="45" style="width:5em"> WPM</label>
+  <label>Tone <input id="tone" type="number" value="600" min="300" max="1200" step="10" style="width:6em"> Hz</label>
+  <button class="secondary" id="stop">Stop</button></div>
+  <p class="muted">Farnsworth timing: letters are sent at full speed with extra space between them, so you learn the sound of each letter rather than counting dots.</p></div>
+<div class="grid" style="grid-template-columns:1fr 1fr;margin-top:1rem">
+<div class="card"><h2>Koch lessons</h2>
+  <p>Lesson <input id="lesson" type="number" value="2" min="2" max="40" style="width:4em"> · letters: <b id="chars"></b></p>
+  <div class="row"><button id="go">Send 5-letter groups</button><label>Groups <input id="groups" type="number" value="10" min="1" max="50" style="width:4em"></label></div>
+  <textarea id="copy" rows="4" style="width:100%" placeholder="Type what you hear, then Check"></textarea>
+  <div class="row"><button class="secondary" id="check">Check</button><span id="score"></span></div>
+  <p class="muted">Move to the next lesson when you copy 90% or more.</p></div>
+<div class="card"><h2>Send text as Morse</h2>
+  <textarea id="text" rows="4" style="width:100%">CQ CQ DE TACHYON K</textarea>
+  <div class="row"><button id="send">Play</button></div><pre id="code" class="muted"></pre></div>
+</div>
+<script>
+const KOCH = 'KMRSUAPTLOWI.NJEF0Y,VG5/Q9ZH38B?427C1D6X';
+const M = { A:'.-',B:'-...',C:'-.-.',D:'-..',E:'.',F:'..-.',G:'--.',H:'....',I:'..',J:'.---',K:'-.-',L:'.-..',M:'--',N:'-.',O:'---',P:'.--.',Q:'--.-',R:'.-.',S:'...',T:'-',U:'..-',V:'...-',W:'.--',X:'-..-',Y:'-.--',Z:'--..',
+  0:'-----',1:'.----',2:'..---',3:'...--',4:'....-',5:'.....',6:'-....',7:'--...',8:'---..',9:'----.','.':'.-.-.-',',':'--..--','?':'..--..','/':'-..-.','=':'-...-' };
+let ctx, sent = '';
+function stop() { if (ctx) { ctx.close(); ctx = null; } }
+function play(text) {
+  stop(); ctx = new AudioContext();
+  const wpm = +T.$('#wpm').value, eff = Math.min(+T.$('#eff').value, wpm), dot = 1.2 / wpm;
+  // Farnsworth: stretch the gaps between characters and words (ARRL formula)
+  const fdot = eff < wpm ? (60 * wpm - 37.2 * eff) / (eff * wpm) / 19 : dot;
+  const osc = ctx.createOscillator(), g = ctx.createGain();
+  osc.frequency.value = +T.$('#tone').value; g.gain.value = 0; osc.connect(g).connect(ctx.destination);
+  let t = ctx.currentTime + 0.2;
+  const key = d => { g.gain.setTargetAtTime(0.5, t, 0.004); t += d; g.gain.setTargetAtTime(0, t, 0.004); t += dot; };
+  for (const ch of text.toUpperCase()) {
+    if (ch === ' ') { t += 7 * fdot - 3 * fdot; continue; }
+    const c = M[ch]; if (!c) continue;
+    for (const s of c) key(s === '.' ? dot : 3 * dot);
+    t += 3 * fdot - dot;
+  }
+  osc.start(); osc.stop(t + 0.1);
+}
+function chars() { return KOCH.slice(0, Math.max(2, +T.$('#lesson').value)); }
+T.$('#lesson').oninput = () => T.$('#chars').textContent = chars().split('').join(' ');
+T.$('#lesson').oninput();
+T.$('#go').onclick = () => { const c = chars(); sent = Array.from({ length: +T.$('#groups').value }, () =>
+  Array.from({ length: 5 }, () => c[Math.floor(Math.random() * c.length)]).join('')).join(' ');
+  T.$('#copy').value = ''; T.$('#score').textContent = ''; play(sent); };
+T.$('#check').onclick = () => { const a = sent.replace(/ /g, ''), b = T.$('#copy').value.toUpperCase().replace(/\s/g, '');
+  let ok = 0; for (let i = 0; i < a.length; i++) if (a[i] === b[i]) ok++;
+  T.$('#score').innerHTML = `${a.length ? Math.round(100 * ok / a.length) : 0}% · sent: <code>${T.esc(sent)}</code>`; };
+T.$('#send').onclick = () => { const s = T.$('#text').value; play(s);
+  T.$('#code').textContent = s.toUpperCase().split('').map(c => c === ' ' ? '/' : (M[c] || '')).join(' '); };
+T.$('#stop').onclick = stop;
+</script></main></body></html>

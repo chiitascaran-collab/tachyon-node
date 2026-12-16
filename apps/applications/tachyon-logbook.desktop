@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Station Log
+Comment=Ham radio logbook with ADIF import and export
+Exec=tachyon-open logbook
+Icon=tachyon-logbook
+Terminal=false
+Categories=X-Tachyon;HamRadio;Network;

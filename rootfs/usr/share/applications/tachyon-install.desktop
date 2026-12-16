@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Install Tachyon Node to This Computer
+Comment=Copy Tachyon Node from this USB drive to an internal disk
+Exec=xfce4-terminal --title "Tachyon Node Installer" -x sudo /usr/sbin/tachyon-install
+Icon=drive-harddisk
+Categories=X-Tachyon;System;

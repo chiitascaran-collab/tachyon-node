@@ -1,0 +1,19 @@
+[Unit]
+Description=Tachyon AI Oracle: local model engine (llama.cpp, 127.0.0.1:8091)
+After=network.target
+ConditionPathExists=/var/lib/tachyon/oracle/current-model
+
+[Service]
+DynamicUser=yes
+ExecStart=/usr/lib/tachyon/tachyon-oracle-llm
+Restart=on-failure
+RestartSec=10
+Nice=5
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+ReadOnlyPaths=/var/lib/tachyon
+
+[Install]
+WantedBy=multi-user.target

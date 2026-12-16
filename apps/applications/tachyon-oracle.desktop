@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=AI Oracle
+Comment=Chat with a local AI model or a cloud AI service
+Exec=tachyon-open oracle
+Icon=tachyon-oracle
+Terminal=false
+Categories=X-Tachyon;X-Tachyon-AI;Utility;

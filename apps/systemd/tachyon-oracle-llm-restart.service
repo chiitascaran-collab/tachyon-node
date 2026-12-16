@@ -1,0 +1,6 @@
+[Unit]
+Description=Tachyon AI Oracle: load the newly chosen model
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/systemctl restart tachyon-oracle-llm.service

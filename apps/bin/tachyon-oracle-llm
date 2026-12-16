@@ -1,0 +1,10 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-only
+# Start llama.cpp's server for the AI Oracle with the chosen model (tachyon-oracle-llm.service, 14.8).
+# Answers only on this computer: http://127.0.0.1:8091 (OpenAI-compatible /v1/chat/completions).
+set -eu
+M=$(cat /var/lib/tachyon/oracle/current-model 2>/dev/null || true)
+[ -f "$M" ] || { echo "No model chosen yet: pick one in the AI Oracle"; exit 0; }
+CTX=$(cat /var/lib/tachyon/oracle/context-size 2>/dev/null || echo 8192)
+exec /usr/bin/llama-server -m "$M" --host 127.0.0.1 --port 8091 -c "$CTX" --jinja \
+     -t "$(( $(nproc) > 2 ? $(nproc) - 1 : 1 ))"

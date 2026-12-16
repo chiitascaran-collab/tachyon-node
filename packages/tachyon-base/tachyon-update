@@ -1,0 +1,125 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-only
+# Copyright (C) 2026 Mythical Legends Publishing, LLC
+# tachyon-update - updates and optional software for Tachyon Node, with pacman (Part 2 guide, Part 15)
+#
+#   tachyon-update                  same as "status"
+#   tachyon-update status           version, last check and the updates waiting
+#   tachyon-update check [--quiet]  look for updates (downloads the package lists only, into a copy)
+#   tachyon-update upgrade [--yes]  install every update
+#   tachyon-update extras           optional software you can add
+#   tachyon-update install NAME...  add optional software (also installs waiting updates)
+#   tachyon-update remove NAME...   remove optional software you added
+#   tachyon-update auto on|off      look for updates automatically every 6 hours, or not
+#   tachyon-update menu             the same, as menus (Tachyon Updates in the menu)
+# Everything except status and extras needs root: run it with sudo.
+set -uo pipefail
+STATE=/var/lib/tachyon-updates
+CHECKDB=$STATE/db
+STATUS=$STATE/status.json
+OFFERED='tachyon-apps|tachyon-extra'
+TIMER=tachyon-update-check.timer
+# The release installed these files without a package. The first update of each package takes them
+# over ("adopts" them); later updates are ordinary. /etc is never overwritten.
+OVERWRITE=(--overwrite '/usr/*' --overwrite '/opt/*' --overwrite '/srv/www/tachyon/*')
+RESTART='^(glibc|systemd|linux|linux-firmware|dbus|mesa|openssl|gnutls|nss|tachyon-kernel) '
+
+need_root() { [ "$(id -u)" = 0 ] || { echo "tachyon-update: this needs administrator rights. Run: sudo tachyon-update $*" >&2; exit 1; }; }
+version() { . /etc/os-release; echo "${PRETTY_NAME:-Tachyon Node}"; }
+
+# Refresh the package lists into a separate copy, so a check never leaves the real
+# database half-updated (a "partial upgrade"), then list what's newer.
+check() {
+  need_root check
+  install -dm755 "$CHECKDB"
+  rm -rf "$CHECKDB/local"; cp -a /var/lib/pacman/local "$CHECKDB/"
+  if ! out=$(pacman -Sy --dbpath "$CHECKDB" --logfile /dev/null 2>&1); then
+    printf '{"checked":"%s","ok":false,"updates":0,"error":"No connection to the update server"}\n' "$(date -u '+%F %H:%M UTC')" > "$STATUS"
+    [ "${1:-}" = --quiet ] || { echo "Could not check for updates:"; echo "$out" | tail -3; }
+    return 1
+  fi
+  local list n
+  list=$(pacman -Qu --dbpath "$CHECKDB" 2>/dev/null || true)
+  n=$(printf '%s' "$list" | grep -c . || true)
+  printf '{"checked":"%s","ok":true,"updates":%d,"restart":%s}\n' "$(date -u '+%F %H:%M UTC')" "$n" \
+    "$(printf '%s\n' "$list" | grep -qE "$RESTART" && echo true || echo false)" > "$STATUS"
+  chmod 644 "$STATUS"
+  if [ "${1:-}" != --quiet ]; then
+    [ "$n" -gt 0 ] && { echo "$n updates available:"; echo "$list"; } || echo "Tachyon Node is up to date."
+  fi
+}
+
+status() {
+  echo "$(version) ($(pacman -Q tachyon-base 2>/dev/null || echo 'tachyon-base not installed'), $(pacman -Q | wc -l) packages managed)"
+  if [ -s "$STATUS" ]; then
+    sed -e 's/[{}"]//g' -e 's/,/\n/g' "$STATUS" | sed 's/^/  /'
+  else echo "  Last check: never"; fi
+  echo "  Automatic check: $(systemctl is-enabled $TIMER 2>/dev/null || echo unknown)"
+}
+
+upgrade() {
+  need_root upgrade
+  local yes=(); [ "${1:-}" = --yes ] && yes=(--noconfirm)
+  # Download first, install in a second run (pacman 7.1 could hang starting ldconfig in one run)
+  pacman -Syuw "${yes[@]}" && pacman -Su "${yes[@]}" "${OVERWRITE[@]}" || return 1
+  check --quiet || true
+  for f in $(find /etc /srv/www/tachyon -name '*.pacnew' 2>/dev/null); do
+    echo "Kept your changed ${f%.pacnew}; the new version is $f"
+  done
+  grep -q '"restart":true' "$STATUS" 2>/dev/null && echo "Restart the computer to finish the update."
+  return 0
+}
+
+extras() {
+  pacman -Sl --dbpath "${CHECKDB}" 2>/dev/null | grep -E "^($OFFERED) " | \
+    awk '{printf "%-28s %-14s %s\n", $2, $3, ($4=="[installed]" ? "installed" : "")}'
+  [ -d "$CHECKDB/sync" ] || echo "(Run 'sudo tachyon-update check' first.)"
+}
+
+install_pkgs() { need_root install; pacman -Syu --needed "${OVERWRITE[@]}" "$@"; check --quiet || true; }
+
+remove_pkgs() {
+  need_root remove
+  for p in "$@"; do
+    case $p in pacman|tachyon-base|tachyon-keyring) echo "$p is part of the system and can't be removed." >&2; return 1;; esac
+  done
+  pacman -Rs "$@"
+}
+
+auto() {
+  need_root auto
+  case "${1:-}" in
+    on)  systemctl enable --now $TIMER && echo "Automatic update checks: on (every 6 hours)";;
+    off) systemctl disable --now $TIMER && echo "Automatic update checks: off";;
+    *) echo "usage: tachyon-update auto on|off" >&2; return 1;;
+  esac
+}
+
+menu() {
+  need_root menu
+  while true; do
+    c=$(whiptail --title "Tachyon Updates" --menu "$(version)\n$(sed -e 's/[{}"]//g' -e 's/,/  /g' "$STATUS" 2>/dev/null || echo 'Not checked yet')" 18 72 7 \
+      check "Check for updates" upgrade "Install all updates" extras "Show optional software" \
+      install "Install optional software" remove "Remove optional software" auto "Automatic checks on/off" quit "Close" 3>&1 1>&2 2>&3) || break
+    clear
+    case $c in
+      check) check;;
+      upgrade) upgrade;;
+      extras) extras | less -R;;
+      install) n=$(whiptail --inputbox "Package name(s) to install (see 'Show optional software'):" 9 70 3>&1 1>&2 2>&3) && [ -n "$n" ] && install_pkgs $n;;
+      remove) n=$(whiptail --inputbox "Package name(s) to remove:" 9 70 3>&1 1>&2 2>&3) && [ -n "$n" ] && remove_pkgs $n;;
+      auto) if systemctl is-enabled -q $TIMER; then auto off; else auto on; fi;;
+      quit) break;;
+    esac
+    [ "$c" = extras ] || read -rp "Press Enter to continue..." _
+  done
+}
+
+cmd=${1:-status}; shift || true
+case $cmd in
+  status) status;; check) check "$@";; upgrade) upgrade "$@";; extras) extras;;
+  install) [ $# -gt 0 ] || { echo "usage: tachyon-update install NAME..." >&2; exit 1; }; install_pkgs "$@";;
+  remove)  [ $# -gt 0 ] || { echo "usage: tachyon-update remove NAME..." >&2; exit 1; }; remove_pkgs "$@";;
+  auto) auto "$@";; menu) menu;;
+  *) sed -n '5,15p' "$0"; exit 1;;
+esac

@@ -1,0 +1,33 @@
+# Tachyon Node: the public key that Tachyon packages are signed with (Part 2 guide, 15.1)
+# Maintainer: Mythical Legends Publishing, LLC
+#
+# tachyon.gpg      the public signing key, exported with: gpg --export --armor <fingerprint>
+# tachyon-trusted  "<fingerprint>:4:" for each key that signs packages
+# tachyon-revoked  one fingerprint per line for keys that must no longer be trusted (optional)
+# The PRIVATE key never goes here, into the image or into Git (guide 15.1).
+
+pkgname=tachyon-keyring
+pkgver=2026.12.16
+pkgrel=1
+pkgdesc='The Tachyon Node package signing key'
+arch=(any)
+url='https://github.com/chiitascaran-collab/tachyon-node'
+license=(GPL-2.0-only)
+install=tachyon-keyring.install
+
+prepare() {
+  cd "$startdir"
+  if ! grep -q 'BEGIN PGP PUBLIC KEY BLOCK' tachyon.gpg 2>/dev/null; then
+    echo "tachyon.gpg is missing or empty: export the Tachyon signing key first (guide 15.1)." >&2
+    return 1
+  fi
+  grep -Eq '^[0-9A-F]{40}:4:$' tachyon-trusted || { echo "tachyon-trusted needs '<40-character fingerprint>:4:'" >&2; return 1; }
+}
+
+package() {
+  cd "$startdir"
+  install -Dm644 tachyon.gpg      "$pkgdir/usr/share/pacman/keyrings/tachyon.gpg"
+  install -Dm644 tachyon-trusted  "$pkgdir/usr/share/pacman/keyrings/tachyon-trusted"
+  if [ -f tachyon-revoked ]; then install -Dm644 tachyon-revoked "$pkgdir/usr/share/pacman/keyrings/tachyon-revoked"
+  else install -Dm644 /dev/null "$pkgdir/usr/share/pacman/keyrings/tachyon-revoked"; fi
+}

@@ -1,0 +1,13 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-only
+# Desktop notification when updates are waiting (autostart; administrators only)
+id -nG | grep -qw wheel || exit 0
+last=""
+while sleep 600; do
+  s=$(cat /var/lib/tachyon-updates/status.json 2>/dev/null) || continue
+  n=$(sed -n 's/.*"updates":\([0-9]*\).*/\1/p' <<< "$s")
+  if [ "${n:-0}" -gt 0 ] && [ "$s" != "$last" ]; then
+    notify-send -i system-software-update "Tachyon Updates" "$n updates are ready. Open Tachyon Updates from the menu to install them."
+  fi
+  last=$s
+done

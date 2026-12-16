@@ -1,0 +1,12 @@
+# Start the apps' services on a computer that doesn't have them yet; restart the web server for new pages
+post_install() {
+  systemctl enable tachyon-db-init.service tachyon-spacewx.timer tachyon-exoplanets-sync.timer \
+                   tachyon-oracle-llm.service tachyon-oracle-llm.path tachyon-oracle-download.path >/dev/null 2>&1
+  install -dm755 -o apache -g apache /var/lib/tachyon/models /var/lib/tachyon/oracle 2>/dev/null
+  echo "  Tachyon apps installed: restart the computer, or run 'sudo systemctl start tachyon-db-init'"
+  return 0
+}
+post_upgrade() {
+  systemctl try-reload-or-restart httpd.service php-fpm.service >/dev/null 2>&1
+  return 0
+}

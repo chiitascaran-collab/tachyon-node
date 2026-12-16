@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Tachyon Hub
+Comment=Start page for the Tachyon apps
+Exec=tachyon-open hub
+Icon=tachyon-node
+Terminal=false
+Categories=X-Tachyon;Utility;

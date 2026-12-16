@@ -1,0 +1,9 @@
+[Unit]
+Description=Tachyon AI Oracle: restart the local engine when another model is chosen
+
+[Path]
+PathChanged=/var/lib/tachyon/oracle/current-model
+Unit=tachyon-oracle-llm-restart.service
+
+[Install]
+WantedBy=paths.target

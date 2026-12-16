@@ -1,0 +1,13 @@
+[Unit]
+Description=Tachyon first boot: grow the disk, create swap, new SSH keys
+ConditionPathExists=!/var/lib/tachyon/firstboot-done
+After=local-fs.target
+Before=display-manager.service sshd.service tachyon-setup.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/tachyon-firstboot
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target
