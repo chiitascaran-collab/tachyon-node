@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src http://127.0.0.1:*" />
+  <title>Tachyon Node ML AI</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+<div class="app">
+  <nav class="sidebar" aria-label="Main">
+    <div class="brand"><img src="mark.svg" alt="" width="30" height="30" /><span>Tachyon Node ML AI</span></div>
+    <button class="nav active" data-page="chat">Chat</button>
+    <button class="nav" data-page="models">Models <span class="badge" id="dlBadge" hidden></span></button>
+    <button class="nav" data-page="train">Train <span class="badge" id="trainBadge" hidden></span></button>
+    <button class="nav" data-page="settings">Settings</button>
+    <div class="side-head"><h2>Conversations</h2><button class="btn small" id="newChat">New</button></div>
+    <ul class="chat-list" id="chatList"></ul>
+    <div class="ver" id="version"></div>
+  </nav>
+
+  <!-- Chat -->
+  <main class="page chat-page" id="page-chat">
+    <header class="topbar">
+      <div class="slot" id="slotA">
+        <span class="dot" id="dotA"></span>
+        <select id="modelA" aria-label="Model"></select>
+        <select id="adapterA" aria-label="Adapter" title="Add a trained adapter on top of this model"></select>
+        <button class="btn primary" id="loadA">Load</button>
+      </div>
+      <div class="top-actions">
+        <label class="check"><input type="checkbox" id="compare" /> Compare with a second model</label>
+        <button class="btn" id="exportChat">Export</button>
+      </div>
+      <div class="slot" id="slotB" hidden>
+        <span class="dot" id="dotB"></span>
+        <select id="modelB" aria-label="Second model"></select>
+        <select id="adapterB" aria-label="Second adapter"></select>
+        <button class="btn primary" id="loadB">Load</button>
+      </div>
+    </header>
+    <div class="messages" id="messages">
+      <div class="welcome" id="welcome">
+        <h1>Chat with a model on this computer</h1>
+        <p>Choose a model above and load it. Nothing you type leaves your computer.</p>
+        <p id="welcomeEmpty"><button class="btn primary" data-goto="models">Get a model</button> <button class="btn" data-goto="train">Train your own</button></p>
+      </div>
+    </div>
+    <form class="composer" id="composer">
+      <textarea id="input" rows="1" aria-label="Message" disabled></textarea>
+      <div class="composer-actions">
+        <span class="hint">Enter to send, Shift+Enter for a new line</span>
+        <button type="button" class="btn" id="regenerate" disabled>Regenerate</button>
+        <button type="button" class="btn danger" id="stopGen" hidden>Stop</button>
+        <button type="submit" class="btn primary" id="send" disabled>Send</button>
+      </div>
+    </form>
+  </main>
+
+  <!-- Models -->
+  <main class="page scroll" id="page-models" hidden>
+    <div class="page-head"><h1>Models</h1><button class="btn" id="addModel">Add GGUF files…</button></div>
+    <div id="downloads"></div>
+    <section class="card">
+      <h2>My models</h2>
+      <p class="empty" id="modelEmpty">No models yet. Download one below, add a .gguf file, or train your own.</p>
+      <table class="list" id="modelTable"><thead><tr><th>Name</th><th>Type</th><th>Quality</th><th class="num">Size</th><th></th></tr></thead><tbody id="modelList"></tbody></table>
+    </section>
+    <section class="card">
+      <h2>Download from Hugging Face</h2>
+      <form class="row" id="searchForm">
+        <input id="searchText" type="search" placeholder="Search GGUF models, for example Llama 3.2" aria-label="Search GGUF models" />
+        <select id="searchSort" aria-label="Sort by"><option value="downloads">Most downloaded</option><option value="likes">Most liked</option><option value="lastModified">Recently updated</option></select>
+        <button class="btn primary">Search</button>
+      </form>
+      <div id="searchResults"></div>
+      <details class="more"><summary>Download from a link instead</summary>
+        <form class="row" id="urlForm"><input id="urlText" type="url" placeholder="https://…/model.gguf" aria-label="Link to a GGUF file" /><button class="btn">Download</button></form>
+      </details>
+    </section>
+  </main>
+
+  <!-- Train -->
+  <main class="page scroll" id="page-train" hidden>
+    <div class="page-head"><h1>Train a model</h1><button class="btn" id="trainLogBtn">Training log</button></div>
+    <section class="card" id="setupCard" hidden></section>
+    <section class="card" id="runCard" hidden></section>
+    <form id="trainForm" autocomplete="off">
+      <section class="card">
+        <h2>1. Base model</h2>
+        <p class="sub">Training teaches an existing model your material. Smaller models train faster and need less memory.</p>
+        <div class="grid">
+          <label class="field"><span>Start from</span>
+            <select id="tKind"><option value="list">A suggested model</option><option value="hub">Any Hugging Face model</option><option value="gguf">A GGUF model on this computer</option><option value="folder">A model folder on this computer</option></select></label>
+          <label class="field" data-kind="list"><span>Model</span><select id="tList"></select><small id="tListHint"></small></label>
+          <label class="field" data-kind="hub"><span>Hugging Face name</span><input id="tHub" type="text" placeholder="owner/model" /><small>The original model, not a GGUF version. It must fit the llama.cpp engine.</small></label>
+          <label class="field" data-kind="gguf"><span>GGUF model</span><select id="tGguf"></select><small>It is unpacked to full size for training, so it needs several times its file size in memory. Llama, Qwen, Mistral and Gemma types work best.</small></label>
+          <div class="field" data-kind="folder"><span>Folder</span><div class="row"><input id="tFolder" type="text" readonly placeholder="No folder chosen" /><button type="button" class="btn" id="tFolderPick">Choose…</button></div><small>Contains config.json and .safetensors files.</small></div>
+        </div>
+      </section>
+      <section class="card">
+        <h2>2. Training and evaluation files</h2>
+        <p class="sub">Use .jsonl, .json, .csv, .tsv, .txt or .md files. Chats, question and answer pairs, instructions and plain text are recognised by themselves. <button type="button" class="link" id="formatHelp">See examples</button></p>
+        <div class="drops">
+          <div class="drop" id="dropTrain"><strong>Training files</strong><span>Drop files here or</span><button type="button" class="btn small" id="pickTrain">Choose files…</button><ul id="trainFiles"></ul></div>
+          <div class="drop" id="dropEval"><strong>Evaluation files <em>(optional)</em></strong><span>Examples the model isn't trained on, used to measure progress</span><button type="button" class="btn small" id="pickEval">Choose files…</button><ul id="evalFiles"></ul></div>
+        </div>
+        <div id="dataReport"></div>
+      </section>
+      <section class="card">
+        <h2>3. Options</h2>
+        <div class="grid">
+          <label class="field"><span>Name of the new model</span><input id="tName" type="text" placeholder="my-model" /></label>
+          <label class="field"><span>Passes through the data (epochs)</span><input id="pEpochs" type="number" min="0.01" step="any" /><small>More passes learn the material better, but too many memorise it.</small></label>
+          <label class="field"><span>GGUF quality</span><select id="pQuant"><option value="Q4_K_M">Q4_K_M: small and fast (usual choice)</option><option value="Q5_K_M">Q5_K_M: slightly better</option><option value="Q6_K">Q6_K: near original</option><option value="Q8_0">Q8_0: almost identical to original</option><option value="F16">F16: full size</option></select></label>
+          <label class="field"><span>Method</span><select id="pMethod"><option value="lora">LoRA (recommended)</option><option value="qlora">4-bit LoRA (saves memory, NVIDIA only)</option><option value="full">Full training (most memory)</option></select></label>
+        </div>
+        <details class="more"><summary>Advanced options</summary>
+          <div class="grid">
+            <label class="field"><span>Learning rate</span><input id="pLr" type="number" min="0" step="any" /><small>0.0002 suits LoRA. Use about 0.00002 for full training.</small></label>
+            <label class="field"><span>Batch size</span><input id="pBatch" type="number" min="1" /><small>Lower it if memory runs out.</small></label>
+            <label class="field"><span>Gradient accumulation</span><input id="pAccum" type="number" min="1" /><small>Batches combined into one step.</small></label>
+            <label class="field"><span>Maximum length (tokens)</span><input id="pLen" type="number" min="16" /><small>Longer examples are cut off here.</small></label>
+            <label class="field"><span>Step limit</span><input id="pMax" type="number" min="0" /><small>0 = no limit, use the epochs above.</small></label>
+            <label class="field"><span>Evaluate every (steps)</span><input id="pEvalEvery" type="number" min="0" /><small>0 = automatic.</small></label>
+            <label class="field"><span>Held back for evaluation (%)</span><input id="pSplit" type="number" min="0" max="50" /><small>Used when you add no evaluation file.</small></label>
+            <label class="field"><span>LoRA rank</span><input id="pRank" type="number" min="1" /></label>
+            <label class="field"><span>LoRA alpha</span><input id="pAlpha" type="number" min="1" /></label>
+            <label class="field"><span>LoRA dropout</span><input id="pDrop" type="number" min="0" max="0.9" step="any" /></label>
+            <label class="field"><span>Weight decay</span><input id="pDecay" type="number" min="0" max="1" step="any" /></label>
+            <label class="field"><span>Random seed</span><input id="pSeed" type="number" min="0" /></label>
+            <label class="field"><span>Run on</span><select id="pDevice"><option value="auto">Graphics card if possible</option><option value="cpu">Processor (CPU) only</option></select></label>
+            <label class="field"><span>Chat template</span><select id="pTemplate"></select><small>Auto keeps the model's own format, or picks the one that fits it.</small></label>
+          </div>
+          <label class="field"><span>System prompt added to every training chat</span><textarea id="pSystem" rows="2" placeholder="Optional. Chats that already have one keep it."></textarea></label>
+          <label class="check"><input type="checkbox" id="pBest" /> Keep the version with the best evaluation result</label>
+          <label class="check"><input type="checkbox" id="pAdapter" /> Also save the LoRA adapter, to use with other GGUF copies of the same base model</label>
+          <label class="check"><input type="checkbox" id="pCheckpoint" /> Save memory by recalculating (slower)</label>
+          <label class="check"><input type="checkbox" id="pAll" /> Learn from the user's messages too, not only the replies</label>
+        </details>
+      </section>
+      <div class="actions"><button class="btn primary big" id="startTrain">Start training</button><span class="muted" id="startNote"></span></div>
+    </form>
+    <section class="card" id="historyCard" hidden><h2>Earlier runs</h2><table class="list"><thead><tr><th>Name</th><th>Started</th><th>Result</th><th></th></tr></thead><tbody id="historyList"></tbody></table></section>
+  </main>
+
+  <!-- Settings -->
+  <main class="page scroll" id="page-settings" hidden>
+    <div class="page-head"><h1>Settings</h1></div>
+    <form id="settingsForm" autocomplete="off">
+      <section class="card"><h2>Chat</h2>
+        <label class="field"><span>System prompt</span><textarea id="sSystem" rows="3"></textarea><small>Optional. Sent at the start of every conversation, for example "You are a patient teacher." A model you trained answers best with the same system prompt its training data had, or none.</small></label>
+        <div class="grid">
+          <label class="field"><span>Temperature</span><input id="sTemp" type="number" step="any" min="0" max="2" /><small>Lower is more exact, higher is more creative.</small></label>
+          <label class="field"><span>Top P</span><input id="sTopP" type="number" step="any" min="0" max="1" /></label>
+          <label class="field"><span>Top K</span><input id="sTopK" type="number" min="0" /></label>
+          <label class="field"><span>Min P</span><input id="sMinP" type="number" step="any" min="0" max="1" /></label>
+          <label class="field"><span>Repeat penalty</span><input id="sRepeat" type="number" step="any" min="1" max="2" /><small>Raise to 1.15 if replies loop.</small></label>
+          <label class="field"><span>Longest reply (tokens)</span><input id="sMax" type="number" step="any" min="16" /></label>
+        </div></section>
+      <section class="card"><h2>Model loading</h2>
+        <div class="grid">
+          <label class="field"><span>Context size (tokens)</span><input id="sCtx" type="number" step="any" min="512" /><small>How much of the conversation the model remembers. More uses more memory.</small></label>
+          <label class="field"><span>GPU layers</span><input id="sGpu" type="number" min="0" /><small>99 = as many as fit. 0 = processor only.</small></label>
+          <label class="field"><span>CPU threads</span><input id="sThreads" type="number" min="0" /><small>0 = automatic.</small></label>
+          <label class="field"><span>Chat template</span><select id="sTemplate"></select><small>Auto fixes models whose own template is missing or wrong.</small></label>
+        </div>
+        <div class="field" id="templateFileRow" hidden><span>Template file</span><div class="row"><input id="sTemplateFile" type="text" readonly placeholder="No file chosen" /><button type="button" class="btn" id="pickTemplate">Choose…</button></div></div>
+        <small class="muted">These apply the next time you load a model.</small></section>
+      <section class="card"><h2>Files and access</h2>
+        <div class="field"><span>Folder for downloaded and trained models</span><div class="row"><input id="sModels" type="text" readonly /><button type="button" class="btn" id="pickModels">Choose…</button></div></div>
+        <div class="field"><span>Hugging Face access token</span><div class="row"><input id="sToken" type="password" autocomplete="off" /><button type="button" class="btn" id="saveToken">Save token</button><button type="button" class="btn" id="clearToken">Remove</button></div><small>Only needed for private models and ones with a licence to accept. <button type="button" class="link" id="tokenLink">Create one</button></small></div>
+        <label class="field narrow"><span>Appearance</span><select id="sTheme"><option value="system">Same as this computer</option><option value="light">Light</option><option value="dark">Dark</option></select></label></section>
+      <section class="card"><h2>Engine</h2>
+        <div class="field"><span>llama-server program</span><div class="row"><input id="sServer" type="text" placeholder="Built in" /><button type="button" class="btn" id="pickServer">Choose…</button></div><small id="serverFound"></small></div>
+        <label class="field"><span>Extra llama-server options</span><input id="sExtra" type="text" placeholder="--flash-attn on" /></label>
+        <div class="row wrap"><button type="button" class="btn" id="openLog">Engine log</button><button type="button" class="btn" id="openData">Open app data folder</button><button type="button" class="btn" id="removeEnv">Remove training tools</button></div>
+        <p class="muted" id="sysInfo"></p></section>
+      <div class="actions"><button class="btn primary">Save settings</button><button type="button" class="btn" id="resetSettings">Restore defaults</button></div>
+    </form>
+  </main>
+</div>
+
+<dialog id="dialog"><div class="modal-head"><h2 id="dialogTitle"></h2><button class="icon-btn" id="dialogClose" aria-label="Close">×</button></div><div class="modal-body" id="dialogBody"></div></dialog>
+<div class="toasts" id="toasts" aria-live="polite"></div>
+<script src="markdown.js"></script>
+<script src="core.js"></script>
+<script src="chart.js"></script>
+<script src="models.js"></script>
+<script src="chat.js"></script>
+<script src="train.js"></script>
+<script src="settings.js"></script>
+</body>
+</html>

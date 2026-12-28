@@ -1,0 +1,44 @@
+{
+  "name": "tachyon-node-ml-ai",
+  "productName": "Tachyon Node ML AI",
+  "version": "0.1.0",
+  "description": "Train AI models on your own files, save them as GGUF, download other GGUF models, and chat with them on your own computer.",
+  "main": "main.js",
+  "author": "Mythical Legends Publishing, LLC",
+  "license": "GPL-2.0-only",
+  "homepage": "https://github.com/chiitascaran-collab/tachyon-node",
+  "scripts": {
+    "start": "electron .",
+    "fetch-engine": "node scripts/fetch-llama.js",
+    "test": "node --test test/unit.test.js",
+    "test:train": "node test/train.e2e.js",
+    "dist": "electron-builder --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "space.infiniteplane.tachyon.mlai",
+    "productName": "Tachyon Node ML AI",
+    "executableName": "tachyon-node-ml-ai",
+    "artifactName": "Tachyon-Node-ML-AI-${version}-${os}-${arch}.${ext}",
+    "publish": { "provider": "github", "owner": "chiitascaran-collab", "repo": "tachyon-node" },
+    "directories": { "output": "dist", "buildResources": "build" },
+    "files": ["main.js", "preload.js", "lib/**", "renderer/**", "build/icon.png", "package.json"],
+    "extraResources": [
+      { "from": "bin/${os}-${arch}", "to": "bin" },
+      { "from": "llama-tools", "to": "llama-tools", "filter": ["**/*", "!**/__pycache__/**"] },
+      { "from": "trainer", "to": "trainer", "filter": ["**/*", "!**/__pycache__/**"] }
+    ],
+    "win": { "target": ["nsis", "portable"], "icon": "build/icon.png" },
+    "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true, "artifactName": "Tachyon-Node-ML-AI-Setup-${version}-${arch}.${ext}" },
+    "portable": { "artifactName": "Tachyon-Node-ML-AI-Portable-${version}-${arch}.${ext}" },
+    "mac": { "target": ["dmg", "zip"], "category": "public.app-category.developer-tools", "icon": "build/icon.png", "identity": "-" },
+    "linux": {
+      "target": ["AppImage", "deb"], "category": "Development", "icon": "build/icon.png",
+      "maintainer": "Mythical Legends Publishing, LLC <support@infiniteplane.space>",
+      "synopsis": "Train and chat with local GGUF AI models"
+    }
+  }
+}

@@ -1,0 +1,90 @@
+name: Tachyon Node ML AI
+
+on:
+  pull_request:
+    paths: ['ml-ai/**', '.github/workflows/ml-ai.yml']
+  push:
+    tags: ['ml-ai-v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ml-ai-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: ${{ matrix.os }} ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: windows-latest, os: win, arch: x64 }
+          - { runner: macos-latest, os: mac, arch: arm64 }
+          - { runner: macos-15-intel, os: mac, arch: x64 }
+          - { runner: ubuntu-22.04, os: linux, arch: x64 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    defaults:
+      run: { working-directory: ml-ai, shell: bash }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+      - run: npm test
+      - run: node scripts/fetch-llama.js --os ${{ matrix.os }} --arch ${{ matrix.arch }}
+      - name: Build installers
+        run: npx electron-builder --${{ matrix.os }} --${{ matrix.arch }} --publish never
+        env: { CSC_IDENTITY_AUTO_DISCOVERY: 'false' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Tachyon-Node-ML-AI-${{ matrix.os }}-${{ matrix.arch }}
+          path: |
+            ml-ai/dist/*.exe
+            ml-ai/dist/*.dmg
+            ml-ai/dist/*.zip
+            ml-ai/dist/*.AppImage
+            ml-ai/dist/*.deb
+          if-no-files-found: error
+      - name: Start the packaged app
+        run: ${{ matrix.os == 'linux' && 'xvfb-run -a' || '' }} node test/packaged.smoke.js
+
+  # Real training on each system: set up PyTorch, fine-tune, save as GGUF, chat with the result.
+  train:
+    name: train on ${{ matrix.runner }} (${{ matrix.model }})
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [windows-latest, macos-latest, ubuntu-22.04]
+        model: [HuggingFaceTB/SmolLM2-135M-Instruct]
+        include:
+          - { runner: ubuntu-22.04, model: Qwen/Qwen2.5-0.5B-Instruct }
+          - { runner: ubuntu-22.04, model: downloaded.gguf }
+          - { runner: ubuntu-22.04, model: tiny }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    defaults:
+      run: { working-directory: ml-ai, shell: bash }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node scripts/fetch-llama.js --backend cpu
+      - name: Search and download a GGUF model
+        if: matrix.model == 'downloaded.gguf'
+        run: node test/hub.live.js downloaded.gguf
+      - run: node test/train.e2e.js "${{ matrix.model }}"
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/ml-ai-v')
+    needs: [build, train]
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: artifacts, merge-multiple: true }
+      - run: gh release create "$GITHUB_REF_NAME" artifacts/* --repo "$GITHUB_REPOSITORY" --title "Tachyon Node ML AI ${GITHUB_REF_NAME#ml-ai-v}" --generate-notes
+        env: { GH_TOKEN: '${{ github.token }}' }
