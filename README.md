@@ -24,6 +24,7 @@
 | `docs/Tachyon-Node-LFS-Guidebook.md` / `.docx` | **Guidebook Part 1: the LFS base** (openSUSE on WSL2 edition). Phase 0 sets up Windows, WSL and the SSD; Phases 1 to 8 follow LFS chapters 2 to 9; then the kernel, boot loader and first boot |
 | `build-host/partition-lfs-disk.sh` | Creates, partitions, formats and mounts the build disk (guidebook 1.4, 1.5 and 1.7). `--image FILE` for the WSL disk image, or a real disk; `--dry-run` shows the plan; refuses Windows drives, WSL's own disks and the IPRPS image's loop device |
 | `tools/guidebook/` | The sources the guidebook is generated from: `tachyon-lfs-template.md` (the guide's own text) and `notes.py` (per-package notes, keyed by LFS book section) |
+| `ml-ai/` | **Tachyon Node ML AI**: a desktop app for Windows, macOS and Linux that trains models, saves them as GGUF and runs them locally ([readme](ml-ai/README.md)) |
 | `LICENSE`, `LICENSES/`, `NOTICE.md` | Licensing: this project's GPL v2, and the LFS book's licenses |
 | `docs/archive/native-opensuse-host/` | The earlier edition of the guidebook for a native openSUSE host, with its template and notes |
 
