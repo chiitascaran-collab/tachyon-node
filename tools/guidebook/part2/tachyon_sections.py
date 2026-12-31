@@ -215,6 +215,29 @@ OVERRIDES = {
               ('ac_add_options --with-google-location-service-api-keyfile=$PWD/google-key', '# Tachyon Node: no embedded third-party API key in distributed builds\n# ac_add_options --with-google-location-service-api-keyfile=$PWD/google-key')],
    '> **Warning:** **Tachyon Node release override.** BLFS notes that a Firefox built with `--enable-official-branding` **cannot be distributed**, and its mozconfig embeds a Google location API key. In the mozconfig below, both lines are already commented out. The browser then builds with Mozilla\'s generic "unofficial" branding, which may be redistributed.'),
 }
+def unpack_step(tb, label='Unpack', before=()):
+    """Unpack lines for one source archive. tar can't read .zip, and the .zip sources have no
+    top folder, so those are extracted into a folder named after the archive."""
+    if tb.endswith('.zip'):
+        d = tb[:-len('.zip')]
+        why = "this is a `.zip` with no folder inside, so Python unpacks it into a new folder"
+        cmds = [f'python3 -m zipfile -e {tb} {d}', f'cd {d} && pwd']
+    else:
+        why = 'the folder name is read from the tarball'
+        cmds = [f'tar -xf {tb}', f'cd "$(tar -tf {tb} | head -1 | cut -d/ -f1)" && pwd']
+    if before:
+        cmds = ['cd ~/src', *before, *cmds]
+    else:
+        cmds[0] = 'cd ~/src && ' + cmds[0]
+    return [f'**[BUILDER]** — {label} ({why}):', '', '```bash', *cmds, '```', '']
+
+def cleanup_step(tb):
+    if tb.endswith('.zip'):
+        cmd = f'rm -rf ~/src/{tb[:-len(".zip")]}'
+    else:
+        cmd = f'rm -rf "$(tar -tf {tb} | head -1 | cut -d/ -f1)"'
+    return ['**[BUILDER]** — Clean up:', '', '```bash', f'cd ~/src && {cmd}', '```', '']
+
 def render_package(pid, stage_code, built_set, extra_note=None, rebuild=False, use_fetch=False):
     node = node_of(pid)
     if node is None:
@@ -268,7 +291,7 @@ def render_package(pid, stage_code, built_set, extra_note=None, rebuild=False, u
         for l, t in other:
             if l and l.strip().startswith('http'):
                 lines += [f'Additional reference: {l.strip()}', '']
-        lines += ['**[BUILDER]** — Unpack (the folder name is read from the tarball):', '', '```bash', f'cd ~/src && tar -xf {tb}', f'cd "$(tar -tf {tb} | head -1 | cut -d/ -f1)" && pwd', '```', '']
+        lines += unpack_step(tb)
     # pages that build several packages: render each one like its own package
     multi = [x for x in node.xpath('./sect2') if x.xpath('./sect3[@role="package"]')]
     if len(multi) >= 2:
@@ -283,9 +306,8 @@ def render_package(pid, stage_code, built_set, extra_note=None, rebuild=False, u
             if meta: lines += [' · '.join(meta), '']
             if si['download']:
                 tb = si['download'].rstrip('/').split('/')[-1]
-                lines += ['**[BUILDER]** — Download and unpack (the folder name is read from the tarball):', '', '```bash', 'cd ~/src',
-                          f'wget {si["download"]}', f'md5sum {tb}' + (f'          # must print {si["md5"]}' if si['md5'] else ''),
-                          f'tar -xf {tb}', f'cd "$(tar -tf {tb} | head -1 | cut -d/ -f1)" && pwd', '```', '']
+                lines += unpack_step(tb, 'Download and unpack', [
+                    f'wget {si["download"]}', f'md5sum {tb}' + (f'          # must print {si["md5"]}' if si['md5'] else '')])
             for sec in sub.xpath('./sect3'):
                 if sec.get('role') in ('package', 'commands', 'content', 'kernel'):
                     if sec.get('role') == 'kernel' and sec.xpath('.//screen'):
@@ -296,7 +318,7 @@ def render_package(pid, stage_code, built_set, extra_note=None, rebuild=False, u
                 if any(l.startswith('```') for l in body):
                     lines += body
             if si['download']:
-                lines += ['**[BUILDER]** — Clean up:', '', '```bash', f'cd ~/src && rm -rf "$(tar -tf {tb} | head -1 | cut -d/ -f1)"', '```', '']
+                lines += cleanup_step(tb)
         md = '\n'.join(lines)
         return md
     # render every command-bearing subsection in page order
@@ -321,7 +343,7 @@ def render_package(pid, stage_code, built_set, extra_note=None, rebuild=False, u
         lines += [head, ''] + body
     if info['download']:
         tb = info['download'].rstrip('/').split('/')[-1]
-        lines += ['**[BUILDER]** — Clean up:', '', '```bash', f'cd ~/src && rm -rf "$(tar -tf {tb} | head -1 | cut -d/ -f1)"', '```', '']
+        lines += cleanup_step(tb)
     md = '\n'.join(lines)
     if pid in OVERRIDES:
         reps, note = OVERRIDES[pid]
