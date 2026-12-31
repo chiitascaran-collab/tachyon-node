@@ -4166,11 +4166,11 @@ wget https://archive.docbook.org/xml/4.5/docbook-xml-4.5.zip
 
 MD5 sum of `docbook-xml-4.5.zip`: `03083e288e87a7e829e437358da7ef9e` (check with `md5sum docbook-xml-4.5.zip`).
 
-**[BUILDER]** — Unpack (the folder name is read from the tarball):
+**[BUILDER]** — Unpack (this is a `.zip` with no folder inside, so Python unpacks it into a new folder):
 
 ```bash
-cd ~/src && tar -xf docbook-xml-4.5.zip
-cd "$(tar -tf docbook-xml-4.5.zip | head -1 | cut -d/ -f1)" && pwd
+cd ~/src && python3 -m zipfile -e docbook-xml-4.5.zip docbook-xml-4.5
+cd docbook-xml-4.5 && pwd
 ```
 
 **Build and install:**
@@ -4258,7 +4258,7 @@ done
 **[BUILDER]** — Clean up:
 
 ```bash
-cd ~/src && rm -rf "$(tar -tf docbook-xml-4.5.zip | head -1 | cut -d/ -f1)"
+cd ~/src && rm -rf ~/src/docbook-xml-4.5
 ```
 
 
